@@ -29,9 +29,9 @@ export function TripTrailMap({
   const spanLat = Math.max(maxLat - minLat, 0.002);
   const spanLng = Math.max(maxLng - minLng, 0.002);
 
-  const W = 460;
-  const H = 220;
-  const PAD = 30;
+  const W = 760;
+  const H = 240;
+  const PAD = 36;
 
   const projected = points.map((p) => {
     const x = PAD + ((p.lng - minLng) / spanLng) * (W - PAD * 2);
@@ -65,6 +65,7 @@ export function TripTrailMap({
         aria-label={`Trilha GPS da viagem ${tripId} com ${points.length} pontos`}
         style={{
           width: "100%",
+          maxHeight: "280px",
           height: "auto",
           borderRadius: "10px",
           backgroundColor: "#07162A",
