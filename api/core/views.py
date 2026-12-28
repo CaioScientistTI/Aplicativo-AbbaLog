@@ -56,11 +56,18 @@ from .services import (
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def health(request):
+    from django.conf import settings as dj_settings
+
     return Response(
         {
             "status": "ok",
             "service": "abba-log-api",
             "version": "v1",
+            "database_mode": (
+                "ephemeral_sqlite_configure_postgres"
+                if getattr(dj_settings, "DATABASE_IS_EPHEMERAL", False)
+                else "persistent"
+            ),
             "has_gestor": Employee.objects.filter(
                 role=Employee.Role.GESTOR,
                 approval_status=Employee.ApprovalStatus.APROVADO,

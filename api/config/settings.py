@@ -10,12 +10,16 @@ load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.environ.get(
     "DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me"
 )
-DEBUG = os.environ.get("DJANGO_DEBUG", "true").lower() == "true"
+IS_VERCEL = bool(os.environ.get("VERCEL"))
+DEBUG = os.environ.get("DJANGO_DEBUG", "false" if IS_VERCEL else "true").lower() == "true"
+
 ALLOWED_HOSTS = [
     h.strip()
     for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
     if h.strip()
 ]
+if IS_VERCEL:
+    ALLOWED_HOSTS.extend([".vercel.app", "127.0.0.1", "localhost"])
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -48,6 +52,8 @@ CORS_ALLOWED_ORIGINS = [
     ).split(",")
     if o.strip()
 ]
+if IS_VERCEL:
+    CORS_ALLOWED_ORIGIN_REGEXES = [r"^https://.*\.vercel\.app$"]
 CORS_ALLOW_CREDENTIALS = True
 
 ROOT_URLCONF = "config.urls"
@@ -69,14 +75,26 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# PostgreSQL em todos os ambientes reais (DATABASE_URL). SQLite apenas em dev local/testes.
+# PostgreSQL em todos os ambientes reais (DATABASE_URL ou POSTGRES_URL do Neon/Vercel).
+# Em ambiente serverless sem Postgres ainda conectado, usa /tmp para nao falhar com filesystem readonly.
+_db_url = (
+    os.environ.get("DATABASE_URL")
+    or os.environ.get("POSTGRES_URL")
+    or os.environ.get("POSTGRES_PRISMA_URL")
+)
+_default_sqlite = (
+    "sqlite:////tmp/abbalog_ephemeral.sqlite3"
+    if IS_VERCEL
+    else f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
+)
 DATABASES = {
-    "default": dj_database_url.config(
-        env="DATABASE_URL",
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=60,
+    "default": dj_database_url.parse(
+        _db_url or _default_sqlite,
+        conn_max_age=0 if IS_VERCEL else 60,
+        ssl_require=bool(_db_url and _db_url.startswith("postgres")),
     )
 }
+DATABASE_IS_EPHEMERAL = bool(IS_VERCEL and not _db_url)
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
