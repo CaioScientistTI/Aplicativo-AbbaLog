@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { AnalyticsProvider } from "@/components/analytics/AnalyticsProvider";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -16,10 +17,31 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#06264D",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
-  title: "Abba Log Transportes — Design System S1 & App A2 (Fase 1)",
+  title: "Abba Log Transportes | Transportadora em Campinas para Todo o Brasil",
   description:
-    "Fundação e vitrine de componentes do Site S1 Editorial Amarelo e do App A2 Elegante Refinado da Abba Log Transportes (Campinas/SP).",
+    "Transporte de cargas, armazenagem/crossdocking e mudanças a partir do TIC Campinas/SP para todo o Brasil. Atendimento 24 horas.",
+  applicationName: "Abba Log",
+  appleWebApp: {
+    capable: true,
+    title: "Abba Log",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: [
+      { url: "/brand/icone-abba-a2.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/brand/icone-abba-a2.png", sizes: "512x512", type: "image/png" },
+    ],
+  },
 };
 
 export default function RootLayout({
@@ -32,7 +54,10 @@ export default function RootLayout({
       lang="pt-BR"
       className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        <AnalyticsProvider />
+        {children}
+      </body>
     </html>
   );
 }
