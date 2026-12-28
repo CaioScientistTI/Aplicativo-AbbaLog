@@ -1,0 +1,27 @@
+# Ambiente e segredos (nunca commitar)
+.env
+.env.*
+!.env.example
+
+# Python / Django (api/)
+api/.venv/
+api/db.sqlite3
+api/db.sqlite3-journal
+api/staticfiles/
+api/media/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Node / Next.js (web/)
+web/node_modules/
+web/.next/
+web/out/
+web/build/
+web/*.tsbuildinfo
+web/.vercel/
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+*.log

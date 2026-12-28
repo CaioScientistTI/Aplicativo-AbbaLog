@@ -1,0 +1,88 @@
+/* ==========================================================================
+   ABBA LOG TRANSPORTES — DESIGN TOKENS ÚNICOS (SITE S1 + APP A2)
+   Fonte única de verdade visual. Regra do briefing:
+   - Um único amarelo claro (#FFD400), o do símbolo. Sem dois amarelos, sem degradê amarelo.
+   - Azul-marinho (#06264D / #0B1F38), azul/ciano (#0877B8) e preto (#0B131E).
+   ========================================================================== */
+
+:root {
+  /* Paleta da marca */
+  --abba-yellow: #ffd400;
+  --abba-navy: #06264d;
+  --abba-navy-deep: #0b1f38;
+  --abba-navy-surface: #112a4a;
+  --abba-navy-border: rgba(255, 255, 255, 0.14);
+  --abba-cyan: #0877b8;
+  --abba-cyan-bright: #3ba6e8;
+  --abba-cyan-soft: #eaf3ff;
+  --abba-black: #0b131e;
+
+  /* Neutros claros (Site S1) */
+  --abba-white: #ffffff;
+  --abba-surface: #f7faff;
+  --abba-surface-alt: #eef3fa;
+  --abba-ink: #10233d;
+  --abba-muted: #52657c;
+  --abba-border: #d7e0ec;
+  --abba-border-subtle: #eaf0f7;
+  --abba-yellow-divider: rgba(6, 38, 77, 0.16);
+
+  /* Estados semânticos */
+  --abba-success: #21865a;
+  --abba-success-bg: #eaf7ee;
+  --abba-warning: #a15c07;
+  --abba-warning-bg: #fff8e6;
+  --abba-danger: #c0392b;
+  --abba-danger-bg: #fff1f1;
+  --abba-danger-border: #f3c4bf;
+
+  /* Tipografia */
+  --font-display: var(--font-abba-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: var(--font-abba-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-abba-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.875rem;     /* 14px */
+  --text-base: 1rem;       /* 16px */
+  --text-lg: 1.125rem;     /* 18px */
+  --text-xl: 1.375rem;     /* 22px */
+  --text-2xl: 1.75rem;     /* 28px */
+  --text-3xl: 2.25rem;     /* 36px */
+  --text-hero: clamp(2rem, 4vw, 2.85rem);
+
+  --tracking-tight: -0.03em;
+  --tracking-snug: -0.02em;
+  --tracking-wide: 0.08em;
+
+  /* Escala de espaçamento (base 4px) */
+  --space-1: 0.25rem;   /* 4px */
+  --space-2: 0.5rem;    /* 8px */
+  --space-3: 0.75rem;   /* 12px */
+  --space-4: 1rem;      /* 16px */
+  --space-5: 1.25rem;   /* 20px */
+  --space-6: 1.5rem;    /* 24px */
+  --space-8: 2rem;      /* 32px */
+  --space-10: 2.5rem;   /* 40px */
+  --space-12: 3rem;     /* 48px */
+  --space-16: 4rem;     /* 64px */
+
+  /* Raios */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+
+  /* Sombras */
+  --shadow-sm: 0 2px 8px rgba(6, 38, 77, 0.06);
+  --shadow-md: 0 10px 28px rgba(6, 38, 77, 0.1);
+  --shadow-xl: 0 22px 50px rgba(6, 38, 77, 0.16);
+  --shadow-cta: 0 8px 20px rgba(6, 38, 77, 0.22);
+
+  /* Larguras e movimento */
+  --container-max: 1180px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+}
