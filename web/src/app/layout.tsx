@@ -36,10 +36,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      { url: "/brand/icone-abba-192.png", sizes: "192x192", type: "image/png" },
       { url: "/brand/icone-abba-a2.png", sizes: "512x512", type: "image/png" },
     ],
     apple: [
-      { url: "/brand/icone-abba-a2.png", sizes: "512x512", type: "image/png" },
+      { url: "/brand/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
 };
