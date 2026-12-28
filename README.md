@@ -40,19 +40,20 @@ Todos os tokens de cor, tipografia, espaçamento e raio vivem em [`web/src/style
 - **Azul/Ciano:** `#0877B8`
 - **Preto tipográfico:** `#0B131E`
 
-## Status por fase
+## Status por fase (construção local concluída)
 
-- **Fase 1 (atual):** Fundação `web/` + `api/`, Design Tokens S1/A2, assets reais da frota/logo e página de vitrine (sem regra de negócio).
-- **Fase 2:** Site público completo, SEO técnico e cotação guiada.
-- **Fase 3:** Medição (GTM/GA4, UTM/`gclid`, consentimento LGPD).
-- **Fase 4:** Modelagem Django (`/api/v1`) e painel de leads.
-- **Fase 5:** PWA `/app` (A2 Elegante Refinado) para motorista e ajudante.
-- **Fase 6:** Painel do gestor, alertas configuráveis e relatórios CSV/PDF.
+- **Fase 1:** Fundação `web/` + `api/`, Design Tokens S1/A2, assets reais da frota/logo e vitrine (`/vitrine`).
+- **Fase 2:** Site público completo (`/`, `/servicos/*`, `/areas/[cidade]`, `/frota`, `/sobre`, `/contato`, `/privacidade`, `/cookies`, 404), SEO técnico (`sitemap.xml`, `robots.txt`, JSON-LD) e Cotação Guiada em 5 etapas.
+- **Fase 3:** Medição GTM/GA4 por variável de ambiente, Google Consent Mode v2, banner LGPD, captura UTM/`gclid` e depurador (`?debug_analytics=1`).
+- **Fase 4:** Backend Django `/api/v1` completo (ver [`api/API_CONTRACT.md`](api/API_CONTRACT.md)), PIN com hash, permissões por papel, CRM de leads + conversão offline `lead_qualified`, alertas e relatórios CSV/PDF.
+- **Fase 5:** PWA `/app` instalável para **Android e Apple iOS** (visual A2 Elegante Refinado, selfies, GPS somente na jornada com ciência LGPD e fila offline idempotente).
+- **Fase 6:** Painel do Gestor `/app/gestor` com CRM de leads, mapa de trilha GPS, aprovações, cadastros `[PREENCHER]` pela tela, alertas configuráveis, relatórios CSV/PDF e auditoria.
 
-## Pendências `[PREENCHER]` para etapas futuras
+Consulte [`DEPLOY_CHECKLIST.md`](DEPLOY_CHECKLIST.md) para colocar no ar e orientar a instalação nos celulares Android e iPhone da equipe.
+
+## Pendências `[PREENCHER]` (nunca inventadas no código)
 
 - Domínio oficial e titularidade (trava canonical, sitemap, DNS e Ads).
-- IDs de GTM, GA4 e conta Google Ads (Fase 3).
-- Host de produção do backend Django e orçamento mensal (Deploy).
-- Frota detalhada (placas, eixos, capacidade), tabela de tarifas/km e rastreador (Fases 4–6).
-- Limites de alerta, cerca virtual e prazo de retenção GPS LGPD (Fases 5–6).
+- IDs de GTM, GA4 e conta Google Ads.
+- Host de produção do backend Django + PostgreSQL.
+- Frota detalhada (placas, eixos, capacidade), tabela de tarifas/km, regiões/cercas e limites LGPD — todos cadastráveis pela tela `/app/gestor`.

@@ -1,0 +1,945 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { BrandLogo } from "@/components/design-system/BrandLogo";
+import { Button } from "@/components/design-system/Button";
+import { StateCard } from "@/components/design-system/StateCard";
+import {
+  apiDownloadFile,
+  apiRequest,
+  getStoredSession,
+  saveStoredSession,
+  type AlertDto,
+  type AuditLogDto,
+  type CostReportDto,
+  type EmployeeDto,
+  type LeadDto,
+  type OperationalSettingsDto,
+  type OperationRegionDto,
+  type StoredSession,
+  type TariffRateDto,
+  type TripDto,
+  type VehicleDto,
+} from "@/lib/app-api";
+import { TripTrailMap } from "./TripTrailMap";
+
+type GestorTab =
+  | "leads"
+  | "viagens"
+  | "alertas"
+  | "equipe"
+  | "cadastros"
+  | "relatorios";
+
+const LEAD_STAGES: { value: LeadDto["stage"]; label: string }[] = [
+  { value: "novo", label: "Novo" },
+  { value: "contatado", label: "Contatado" },
+  { value: "qualificado", label: "Qualificado (Google Ads)" },
+  { value: "orcamento_enviado", label: "Orçamento enviado" },
+  { value: "fechado", label: "Fechado" },
+  { value: "perdido", label: "Perdido" },
+];
+
+export function GestorDashboard() {
+  const [session, setSession] = useState<StoredSession | null>(null);
+  const [tab, setTab] = useState<GestorTab>("leads");
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const [leads, setLeads] = useState<LeadDto[]>([]);
+  const [trips, setTrips] = useState<TripDto[]>([]);
+  const [alerts, setAlerts] = useState<AlertDto[]>([]);
+  const [employees, setEmployees] = useState<EmployeeDto[]>([]);
+  const [vehicles, setVehicles] = useState<VehicleDto[]>([]);
+  const [tariffs, setTariffs] = useState<TariffRateDto[]>([]);
+  const [regions, setRegions] = useState<OperationRegionDto[]>([]);
+  const [settings, setSettings] = useState<OperationalSettingsDto | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogDto[]>([]);
+  const [report, setReport] = useState<CostReportDto | null>(null);
+
+  const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
+  const [lossReasons, setLossReasons] = useState<Record<number, string>>({});
+
+  // Formulários de cadastro ([PREENCHER] configuráveis pelo gestor)
+  const [newPlate, setNewPlate] = useState("");
+  const [newModel, setNewModel] = useState("");
+  const [newBodyType, setNewBodyType] = useState("BAU");
+  const [newAxles, setNewAxles] = useState("3");
+  const [newCapKg, setNewCapKg] = useState("");
+  const [newTrackerId, setNewTrackerId] = useState("");
+
+  const [tariffAxles, setTariffAxles] = useState("3");
+  const [tariffCost, setTariffCost] = useState("");
+
+  const [regionName, setRegionName] = useState("");
+  const [regionFactor, setRegionFactor] = useState("1.000");
+  const [regionLat, setRegionLat] = useState("");
+  const [regionLng, setRegionLng] = useState("");
+  const [regionRadius, setRegionRadius] = useState("");
+
+  const [filterPlate, setFilterPlate] = useState("");
+  const [filterCustomer, setFilterCustomer] = useState("");
+
+  const loadAll = useCallback(async (token: string) => {
+    setLoading(true);
+    setFeedback(null);
+    try {
+      const [
+        leadsData,
+        tripsData,
+        alertsData,
+        empData,
+        vehData,
+        tarData,
+        regData,
+        cfgData,
+        auditData,
+        repData,
+      ] = await Promise.all([
+        apiRequest<LeadDto[]>("/leads/", { token }),
+        apiRequest<TripDto[]>("/trips/", { token }),
+        apiRequest<AlertDto[]>("/alerts/", { token }),
+        apiRequest<EmployeeDto[]>("/employees/", { token }),
+        apiRequest<VehicleDto[]>("/vehicles/", { token }),
+        apiRequest<TariffRateDto[]>("/tariffs/", { token }),
+        apiRequest<OperationRegionDto[]>("/regions/", { token }),
+        apiRequest<OperationalSettingsDto>("/settings/", { token }),
+        apiRequest<AuditLogDto[]>("/audit/", { token }),
+        apiRequest<CostReportDto>("/reports/costs/", { token }),
+      ]);
+      setLeads(leadsData);
+      setTrips(tripsData);
+      setAlerts(alertsData);
+      setEmployees(empData);
+      setVehicles(vehData);
+      setTariffs(tarData);
+      setRegions(regData);
+      setSettings(cfgData);
+      setAuditLogs(auditData);
+      setReport(repData);
+      if (tripsData.length > 0) {
+        setSelectedTripId((prev) => prev ?? tripsData[0].id);
+      }
+    } catch (err) {
+      setFeedback({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Erro ao carregar painel do gestor.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const saved = getStoredSession();
+    queueMicrotask(() => {
+      setSession(saved);
+      if (saved && saved.employee.role === "GESTOR") {
+        loadAll(saved.token);
+      } else {
+        setLoading(false);
+      }
+    });
+  }, [loadAll]);
+
+  if (!session || session.employee.role !== "GESTOR") {
+    return (
+      <div
+        style={{
+          minHeight: "100dvh",
+          backgroundColor: "var(--abba-navy-deep)",
+          color: "#fff",
+          display: "grid",
+          placeItems: "center",
+          padding: "24px",
+        }}
+      >
+        <div style={{ maxWidth: "460px", width: "100%", display: "grid", gap: "16px" }}>
+          <StateCard
+            kind="error"
+            theme="dark"
+            eyebrow="Acesso restrito · Backend protegido"
+            title="Painel exclusivo do Gestor"
+            description="Entre no aplicativo /app com um perfil Gestor aprovado para acessar CRM de leads, aprovações, frota, tarifas, alertas e relatórios."
+            action={
+              <Link href="/app" className="abba-btn abba-btn--a2-primary abba-btn--full">
+                Ir para login do App (/app) →
+              </Link>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const token = session.token;
+  const openAlertsCount = alerts.filter((a) => !a.acknowledged_at).length;
+  const pendingEmployeesCount = employees.filter((e) => e.approval_status === "PENDENTE").length;
+  const selectedTrip = trips.find((t) => t.id === selectedTripId) || trips[0] || null;
+
+  async function handleLeadStage(lead: LeadDto, stage: LeadDto["stage"]) {
+    setFeedback(null);
+    const reason = (lossReasons[lead.id] ?? lead.loss_reason ?? "").trim();
+    if (stage === "perdido" && !reason) {
+      setFeedback({
+        kind: "err",
+        text: "Digite o motivo da perda antes de marcar o lead como perdido.",
+      });
+      return;
+    }
+    try {
+      await apiRequest(`/leads/${lead.id}/`, {
+        method: "PATCH",
+        body: { stage, loss_reason: reason },
+        token,
+      });
+      setFeedback({
+        kind: "ok",
+        text:
+          stage === "qualificado"
+            ? `Lead #${lead.id} marcado como QUALIFICADO — evento lead_qualified gravado para conversão offline.`
+            : `Lead #${lead.id} atualizado para ${stage}.`,
+      });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao atualizar lead." });
+    }
+  }
+
+  async function handleEmployeePatch(empId: number, patch: Partial<EmployeeDto>) {
+    setFeedback(null);
+    try {
+      await apiRequest(`/employees/${empId}/`, {
+        method: "PATCH",
+        body: patch,
+        token,
+      });
+      setFeedback({ kind: "ok", text: "Cadastro do funcionário atualizado e auditado." });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao atualizar funcionário." });
+    }
+  }
+
+  async function handleAckAlert(alertId: number) {
+    try {
+      await apiRequest(`/alerts/${alertId}/ack/`, { method: "POST", token });
+      setFeedback({ kind: "ok", text: `Ciência registrada no alerta #${alertId}.` });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao confirmar alerta." });
+    }
+  }
+
+  async function handleCreateVehicle(ev: React.FormEvent) {
+    ev.preventDefault();
+    setFeedback(null);
+    try {
+      await apiRequest("/vehicles/", {
+        method: "POST",
+        body: {
+          plate: newPlate,
+          model: newModel,
+          body_type: newBodyType,
+          axles: Number(newAxles),
+          capacity_kg: newCapKg ? Number(newCapKg) : null,
+          tracker_external_id: newTrackerId,
+        },
+        token,
+      });
+      setNewPlate("");
+      setNewModel("");
+      setNewCapKg("");
+      setNewTrackerId("");
+      setFeedback({ kind: "ok", text: "Veículo cadastrado na frota." });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao cadastrar veículo." });
+    }
+  }
+
+  async function handleUpsertTariff(ev: React.FormEvent) {
+    ev.preventDefault();
+    setFeedback(null);
+    try {
+      await apiRequest("/tariffs/", {
+        method: "POST",
+        body: { axles: Number(tariffAxles), cost_per_km: tariffCost },
+        token,
+      });
+      setTariffCost("");
+      setFeedback({ kind: "ok", text: "Tarifa por eixo salva." });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao salvar tarifa." });
+    }
+  }
+
+  async function handleCreateRegion(ev: React.FormEvent) {
+    ev.preventDefault();
+    setFeedback(null);
+    try {
+      await apiRequest("/regions/", {
+        method: "POST",
+        body: {
+          name: regionName,
+          region_factor: regionFactor,
+          center_lat: regionLat ? Number(regionLat) : null,
+          center_lng: regionLng ? Number(regionLng) : null,
+          radius_km: regionRadius ? Number(regionRadius) : null,
+        },
+        token,
+      });
+      setRegionName("");
+      setRegionLat("");
+      setRegionLng("");
+      setRegionRadius("");
+      setFeedback({ kind: "ok", text: "Região/cerca virtual cadastrada." });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao cadastrar região." });
+    }
+  }
+
+  async function handleSaveSettings(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!settings) return;
+    setFeedback(null);
+    try {
+      await apiRequest("/settings/", { method: "PATCH", body: settings, token });
+      setFeedback({ kind: "ok", text: "Limites de alerta e retenção LGPD salvos." });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao salvar configurações." });
+    }
+  }
+
+  async function handleFilterReport() {
+    const q = new URLSearchParams();
+    if (filterPlate.trim()) q.set("plate", filterPlate.trim());
+    if (filterCustomer.trim()) q.set("customer", filterCustomer.trim());
+    try {
+      const data = await apiRequest<CostReportDto>(
+        `/reports/costs/${q.toString() ? `?${q.toString()}` : ""}`,
+        { token }
+      );
+      setReport(data);
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao filtrar relatório." });
+    }
+  }
+
+  async function handleExportReport(fmt: "csv" | "pdf") {
+    const q = new URLSearchParams({ export: fmt });
+    if (filterPlate.trim()) q.set("plate", filterPlate.trim());
+    if (filterCustomer.trim()) q.set("customer", filterCustomer.trim());
+    try {
+      await apiDownloadFile(
+        `/reports/costs/?${q.toString()}`,
+        `abbalog-relatorio-custos.${fmt}`,
+        token
+      );
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao baixar relatório." });
+    }
+  }
+
+  return (
+    <div style={{ minHeight: "100dvh", backgroundColor: "var(--abba-navy-deep)", color: "#fff" }}>
+      {/* Topo Gestor */}
+      <header
+        style={{
+          backgroundColor: "var(--abba-navy)",
+          borderBottom: "1px solid var(--abba-navy-border)",
+          padding: "14px 0",
+          position: "sticky",
+          top: 0,
+          zIndex: 35,
+        }}
+      >
+        <div
+          className="abba-container"
+          style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <BrandLogo variant="a2-icon" priority />
+            <div>
+              <div style={{ fontWeight: 800, fontSize: "16px" }}>
+                Painel do Gestor · Abba Log
+              </div>
+              <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.72)" }}>
+                Logado como {session.employee.name} (GESTOR)
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+            <Link href="/app" className="vitrine-topbar__link">
+              Modo Operação (/app)
+            </Link>
+            <Link href="/" className="vitrine-topbar__link">
+              Site Público
+            </Link>
+            <Button
+              variant="a2-ghost"
+              style={{ padding: "7px 12px", fontSize: "12px" }}
+              onClick={() => loadAll(token)}
+            >
+              Atualizar
+            </Button>
+            <Button
+              variant="a2-ghost"
+              style={{ padding: "7px 12px", fontSize: "12px" }}
+              onClick={() => {
+                saveStoredSession(null);
+                setSession(null);
+              }}
+            >
+              Sair
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main className="abba-container" style={{ paddingTop: "24px", paddingBottom: "48px", display: "grid", gap: "20px" }}>
+        {/* KPIs rápidos */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }}>
+          <div className="a2-card">
+            <div className="a2-metric-label">Leads no funil</div>
+            <div className="a2-metric-value">{leads.length}</div>
+          </div>
+          <div className="a2-card">
+            <div className="a2-metric-label">Leads qualificados</div>
+            <div className="a2-metric-value" style={{ color: "var(--abba-yellow)" }}>
+              {leads.filter((l) => l.qualified_at).length}
+            </div>
+          </div>
+          <div className="a2-card">
+            <div className="a2-metric-label">Viagens registradas</div>
+            <div className="a2-metric-value">{trips.length}</div>
+          </div>
+          <div className="a2-card">
+            <div className="a2-metric-label">Alertas abertos</div>
+            <div className="a2-metric-value" style={{ color: openAlertsCount > 0 ? "#ffb3ab" : "#8ef0c0" }}>
+              {openAlertsCount}
+            </div>
+          </div>
+          <div className="a2-card">
+            <div className="a2-metric-label">Aprovações pendentes</div>
+            <div className="a2-metric-value">{pendingEmployeesCount}</div>
+          </div>
+        </div>
+
+        {/* Navegação de abas */}
+        <div className="state-switch-bar" role="tablist" aria-label="Abas do Painel do Gestor">
+          {(
+            [
+              ["leads", `Leads CRM (${leads.length})`],
+              ["viagens", `Viagens & Mapa (${trips.length})`],
+              ["alertas", `Alertas (${openAlertsCount})`],
+              ["equipe", `Equipe (${employees.length})`],
+              ["cadastros", "Cadastros & Limites"],
+              ["relatorios", "Relatórios CSV/PDF & Auditoria"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={`state-pill state-pill--dark ${tab === id ? "state-pill--active" : ""}`}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {feedback ? (
+          <div
+            className={`abba-state abba-state--dark ${feedback.kind === "err" ? "abba-state--error" : ""}`}
+            role={feedback.kind === "err" ? "alert" : "status"}
+          >
+            <p className="abba-state__desc" style={{ color: "#fff", fontWeight: 700 }}>
+              {feedback.text}
+            </p>
+          </div>
+        ) : null}
+
+        {loading ? (
+          <StateCard
+            kind="loading"
+            theme="dark"
+            eyebrow="Carregando"
+            title="Sincronizando dados do backend Django..."
+            description="Buscando leads, viagens, alertas, frota, tarifas e trilha de auditoria."
+          />
+        ) : null}
+
+        {/* ABA 1: LEADS CRM */}
+        {!loading && tab === "leads" ? (
+          <section style={{ display: "grid", gap: "14px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
+                  Funil de Leads (Site → Google Ads)
+                </h2>
+                <p style={{ margin: "4px 0 0", fontSize: "12px", color: "rgba(255,255,255,0.72)" }}>
+                  Ao mover um lead para <strong>Qualificado</strong>, o backend grava o evento{" "}
+                  <code>lead_qualified</code> com <code>gclid</code> e telefone hash SHA-256.
+                </p>
+              </div>
+              <Button
+                variant="a2-primary"
+                style={{ padding: "10px 16px", fontSize: "13px" }}
+                onClick={() =>
+                  apiDownloadFile(
+                    "/leads/offline-conversions.csv",
+                    "abbalog-lead-qualified-offline.csv",
+                    token
+                  )
+                }
+              >
+                Exportar conversões offline (CSV)
+              </Button>
+            </div>
+
+            {leads.length === 0 ? (
+              <StateCard
+                kind="empty"
+                theme="dark"
+                eyebrow="Sem leads ainda"
+                title="Nenhuma cotação recebida"
+                description="Envie uma cotação pela Home (/) ou páginas de serviço para vê-la aparecer aqui com UTM e gclid."
+              />
+            ) : (
+              leads.map((lead) => (
+                <article key={lead.id} className="a2-card" style={{ display: "grid", gap: "10px" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "8px", alignItems: "center" }}>
+                    <div>
+                      <strong>
+                        #{lead.id} · {lead.contact_name}
+                      </strong>{" "}
+                      <span style={{ fontSize: "12px", color: "var(--abba-yellow)" }}>
+                        ({lead.whatsapp})
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                      <span className="abba-badge abba-badge--pending-dark">{lead.service}</span>
+                      {lead.qualified_at ? (
+                        <span className="abba-badge abba-badge--yellow">lead_qualified ✓</span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div style={{ fontSize: "13px", color: "rgba(255,255,255,0.88)" }}>
+                    <strong>Rota:</strong> {lead.origin} → {lead.destination} ·{" "}
+                    <strong>Carga:</strong> {lead.cargo_type} ({lead.weight || "peso n/i"},{" "}
+                    {lead.volume || "vol n/i"})
+                  </div>
+
+                  <div style={{ fontSize: "11px", fontFamily: "var(--font-mono)", color: "rgba(255,255,255,0.68)" }}>
+                    Página: {lead.source_page} · UTM: {lead.utm_source || "-"} /{" "}
+                    {lead.utm_campaign || "-"} · gclid: {lead.gclid || "-"}
+                  </div>
+
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                    <select
+                      aria-label={`Estágio do lead ${lead.id}`}
+                      className="abba-input"
+                      style={{ width: "auto", minWidth: "200px" }}
+                      value={lead.stage}
+                      onChange={(e) =>
+                        handleLeadStage(lead, e.target.value as LeadDto["stage"])
+                      }
+                    >
+                      {LEAD_STAGES.map((st) => (
+                        <option key={st.value} value={st.value}>
+                          {st.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      className="abba-input"
+                      style={{ flex: 1, minWidth: "200px" }}
+                      placeholder="Motivo da perda (obrigatório ao marcar Perdido)"
+                      value={lossReasons[lead.id] ?? lead.loss_reason}
+                      onChange={(e) =>
+                        setLossReasons((prev) => ({
+                          ...prev,
+                          [lead.id]: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                </article>
+              ))
+            )}
+          </section>
+        ) : null}
+
+        {/* ABA 2: VIAGENS & MAPA DE TRILHA */}
+        {!loading && tab === "viagens" ? (
+          <section style={{ display: "grid", gap: "16px" }}>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
+              Viagens, jornadas e trilha GPS
+            </h2>
+
+            {selectedTrip ? (
+              <TripTrailMap points={selectedTrip.gps_points} tripId={selectedTrip.id} />
+            ) : null}
+
+            {trips.length === 0 ? (
+              <StateCard
+                kind="empty"
+                theme="dark"
+                eyebrow="Sem viagens"
+                title="Nenhuma jornada iniciada"
+                description="As viagens registradas no PWA /app aparecerão aqui com trilha GPS e cálculo auditável."
+              />
+            ) : (
+              <div style={{ display: "grid", gap: "10px" }}>
+                {trips.map((t) => (
+                  <div
+                    key={t.id}
+                    className="a2-card"
+                    style={{
+                      borderColor:
+                        selectedTrip?.id === t.id
+                          ? "var(--abba-yellow)"
+                          : "var(--abba-navy-border)",
+                      display: "flex",
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "12px",
+                    }}
+                  >
+                    <div style={{ display: "grid", gap: "4px", fontSize: "13px" }}>
+                      <div>
+                        <strong>
+                          #{t.id} · {t.employee_name} ({t.role_snapshot})
+                        </strong>{" "}
+                        {t.vehicle_plate ? `· Placa ${t.vehicle_plate} (${t.vehicle_axles} eixos)` : ""}
+                      </div>
+                      <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)" }}>
+                        {t.customer_name || "Cliente n/i"} → {t.destination_label || "Destino n/i"} ·{" "}
+                        {t.distance_km} km ·{" "}
+                        <strong style={{ color: "var(--abba-yellow)" }}>
+                          {t.calculated_cost ? `R$ ${t.calculated_cost}` : "Sem tarifa"}
+                        </strong>
+                      </div>
+                    </div>
+                    <Button
+                      variant="a2-ghost"
+                      style={{ padding: "7px 12px", fontSize: "12px" }}
+                      onClick={() => setSelectedTripId(t.id)}
+                    >
+                      Ver trilha ({t.gps_points.length} pts)
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : null}
+
+        {/* ABA 3: ALERTAS */}
+        {!loading && tab === "alertas" ? (
+          <section style={{ display: "grid", gap: "12px" }}>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
+              Alertas operacionais configuráveis
+            </h2>
+            <p style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.74)" }}>
+              Regra LGPD e segurança: falta de GPS ou saída da cerca avisa o gestor
+              sem bloquear o motorista; localização falsa é sempre marcada como{" "}
+              <strong>suspeita</strong>, nunca como prova automática.
+            </p>
+            {alerts.length === 0 ? (
+              <StateCard
+                kind="empty"
+                theme="dark"
+                eyebrow="Tudo tranquilo"
+                title="Nenhum alerta disparado"
+                description="Alertas de parado demais, fora da região, salto impossível, GPS sem sinal ou suspeita de localização falsa aparecerão aqui."
+              />
+            ) : (
+              alerts.map((al) => (
+                <div
+                  key={al.id}
+                  className={`abba-state abba-state--dark ${
+                    al.severity === "CRITICO" ? "abba-state--error" : "abba-state--warning"
+                  }`}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+                    <span className="abba-state__eyebrow">
+                      {al.alert_type} · {al.severity} · {al.employee_name || "Operação"}
+                    </span>
+                    {al.acknowledged_at ? (
+                      <span style={{ fontSize: "11px", color: "#8ef0c0", fontWeight: 700 }}>
+                        ✓ Visto por {al.acknowledged_by_name}
+                      </span>
+                    ) : (
+                      <Button
+                        variant="a2-ghost"
+                        style={{ padding: "5px 10px", fontSize: "11px" }}
+                        onClick={() => handleAckAlert(al.id)}
+                      >
+                        Registrar ciência
+                      </Button>
+                    )}
+                  </div>
+                  <p className="abba-state__desc" style={{ color: "#fff" }}>
+                    {al.message}
+                  </p>
+                </div>
+              ))
+            )}
+          </section>
+        ) : null}
+
+        {/* ABA 4: EQUIPE & APROVAÇÕES */}
+        {!loading && tab === "equipe" ? (
+          <section style={{ display: "grid", gap: "12px" }}>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
+              Aprovação de acessos e permissões da equipe
+            </h2>
+            {employees.map((emp) => (
+              <div
+                key={emp.id}
+                className="a2-card"
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "12px",
+                }}
+              >
+                <div>
+                  <strong>{emp.name}</strong>{" "}
+                  <span className="abba-badge abba-badge--pending-dark">{emp.role}</span>{" "}
+                  <span className="abba-badge abba-badge--yellow">{emp.approval_status}</span>
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                  {emp.role === "AJUDANTE" ? (
+                    <label style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+                      <input
+                        type="checkbox"
+                        checked={emp.helper_photo_required}
+                        onChange={(e) =>
+                          handleEmployeePatch(emp.id, {
+                            helper_photo_required: e.target.checked,
+                          })
+                        }
+                      />
+                      Exigir foto
+                    </label>
+                  ) : null}
+                  {emp.approval_status !== "APROVADO" ? (
+                    <Button
+                      variant="a2-primary"
+                      style={{ padding: "7px 12px", fontSize: "12px" }}
+                      onClick={() =>
+                        handleEmployeePatch(emp.id, { approval_status: "APROVADO" })
+                      }
+                    >
+                      Aprovar
+                    </Button>
+                  ) : null}
+                  {emp.approval_status !== "BLOQUEADO" && emp.id !== session.employee.id ? (
+                    <Button
+                      variant="a2-stop"
+                      style={{ padding: "7px 12px", fontSize: "12px" }}
+                      onClick={() =>
+                        handleEmployeePatch(emp.id, { approval_status: "BLOQUEADO" })
+                      }
+                    >
+                      Bloquear
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </section>
+        ) : null}
+
+        {/* ABA 5: CADASTROS ([PREENCHER] CONFIGURÁVEIS PELA TELA) */}
+        {!loading && tab === "cadastros" ? (
+          <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))", gap: "16px" }}>
+            {/* Frota */}
+            <form onSubmit={handleCreateVehicle} className="a2-card" style={{ display: "grid", gap: "10px", alignContent: "start" }}>
+              <h3 style={{ margin: 0, fontSize: "16px" }}>1. Frota (Placas e eixos)</h3>
+              <input className="abba-input" required placeholder="Placa (ex.: ABC1D23)" value={newPlate} onChange={(e) => setNewPlate(e.target.value)} />
+              <input className="abba-input" required placeholder="Modelo (ex.: Scania R440)" value={newModel} onChange={(e) => setNewModel(e.target.value)} />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                <select className="abba-input" value={newBodyType} onChange={(e) => setNewBodyType(e.target.value)}>
+                  <option value="UTILITARIO">Utilitário</option>
+                  <option value="CARROCERIA">Carroceria</option>
+                  <option value="SIDER">Sider</option>
+                  <option value="BAU">Baú</option>
+                  <option value="PLATAFORMA">Plataforma</option>
+                </select>
+                <input className="abba-input" type="number" min="2" max="9" required placeholder="Eixos" value={newAxles} onChange={(e) => setNewAxles(e.target.value)} />
+              </div>
+              <input className="abba-input" type="number" placeholder="Capacidade (kg) — opcional" value={newCapKg} onChange={(e) => setNewCapKg(e.target.value)} />
+              <input className="abba-input" placeholder="ID Rastreador [PREENCHER se houver]" value={newTrackerId} onChange={(e) => setNewTrackerId(e.target.value)} />
+              <Button type="submit" variant="a2-primary" fullWidth>Cadastrar veículo</Button>
+              <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)", display: "grid", gap: "4px" }}>
+                {vehicles.length === 0 ? "Nenhum veículo cadastrado." : vehicles.map((v) => (
+                  <div key={v.id}>• {v.plate} — {v.model} ({v.axles} eixos)</div>
+                ))}
+              </div>
+            </form>
+
+            {/* Tarifas por eixo */}
+            <form onSubmit={handleUpsertTariff} className="a2-card" style={{ display: "grid", gap: "10px", alignContent: "start" }}>
+              <h3 style={{ margin: 0, fontSize: "16px" }}>2. Tarifa (Custo/km por eixo)</h3>
+              <input className="abba-input" type="number" min="2" max="9" required placeholder="Nº de eixos" value={tariffAxles} onChange={(e) => setTariffAxles(e.target.value)} />
+              <input className="abba-input" type="number" step="0.01" min="0.01" required placeholder="Custo por km (R$)" value={tariffCost} onChange={(e) => setTariffCost(e.target.value)} />
+              <Button type="submit" variant="a2-primary" fullWidth>Salvar tarifa do eixo</Button>
+              <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)", display: "grid", gap: "4px" }}>
+                {tariffs.length === 0 ? "Nenhuma tarifa cadastrada." : tariffs.map((t) => (
+                  <div key={t.id}>• {t.axles} eixos → R$ {t.cost_per_km}/km</div>
+                ))}
+              </div>
+            </form>
+
+            {/* Regiões e Cerca Virtual */}
+            <form onSubmit={handleCreateRegion} className="a2-card" style={{ display: "grid", gap: "10px", alignContent: "start" }}>
+              <h3 style={{ margin: 0, fontSize: "16px" }}>3. Regiões e Cerca Virtual</h3>
+              <input className="abba-input" required placeholder="Nome da região (ex.: RMC Campinas)" value={regionName} onChange={(e) => setRegionName(e.target.value)} />
+              <input className="abba-input" type="number" step="0.001" required placeholder="Fator regional (ex.: 1.150)" value={regionFactor} onChange={(e) => setRegionFactor(e.target.value)} />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                <input className="abba-input" type="number" step="0.0001" placeholder="Centro Lat" value={regionLat} onChange={(e) => setRegionLat(e.target.value)} />
+                <input className="abba-input" type="number" step="0.0001" placeholder="Centro Lng" value={regionLng} onChange={(e) => setRegionLng(e.target.value)} />
+              </div>
+              <input className="abba-input" type="number" step="0.5" placeholder="Raio da cerca (km)" value={regionRadius} onChange={(e) => setRegionRadius(e.target.value)} />
+              <Button type="submit" variant="a2-primary" fullWidth>Cadastrar região</Button>
+              <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)", display: "grid", gap: "4px" }}>
+                {regions.length === 0 ? "Nenhuma região cadastrada." : regions.map((r) => (
+                  <div key={r.id}>• {r.name} (fator {r.region_factor}{r.radius_km ? `, raio ${r.radius_km} km` : ""})</div>
+                ))}
+              </div>
+            </form>
+
+            {/* Limites de Alerta e Retenção LGPD */}
+            {settings ? (
+              <form onSubmit={handleSaveSettings} className="a2-card" style={{ display: "grid", gap: "10px", alignContent: "start" }}>
+                <h3 style={{ margin: 0, fontSize: "16px" }}>4. Limites de Alerta e LGPD</h3>
+                <label className="abba-field">
+                  <span className="a2-metric-label">Parado demais (minutos)</span>
+                  <input className="abba-input" type="number" min="5" value={settings.max_stopped_minutes} onChange={(e) => setSettings({ ...settings, max_stopped_minutes: Number(e.target.value) })} />
+                </label>
+                <label className="abba-field">
+                  <span className="a2-metric-label">Salto impossível (km/h)</span>
+                  <input className="abba-input" type="number" min="80" value={settings.max_jump_kmh} onChange={(e) => setSettings({ ...settings, max_jump_kmh: Number(e.target.value) })} />
+                </label>
+                <label className="abba-field">
+                  <span className="a2-metric-label">Sem sinal GPS (minutos)</span>
+                  <input className="abba-input" type="number" min="5" value={settings.gps_signal_timeout_minutes} onChange={(e) => setSettings({ ...settings, gps_signal_timeout_minutes: Number(e.target.value) })} />
+                </label>
+                <label className="abba-field">
+                  <span className="a2-metric-label">Retenção trilha GPS LGPD (dias)</span>
+                  <input className="abba-input" type="number" min="7" value={settings.gps_retention_days} onChange={(e) => setSettings({ ...settings, gps_retention_days: Number(e.target.value) })} />
+                </label>
+                <label className="abba-field">
+                  <span className="a2-metric-label">API Rastreador [PREENCHER]</span>
+                  <input className="abba-input" placeholder="Provedor / integração futura" value={settings.tracker_api_provider} onChange={(e) => setSettings({ ...settings, tracker_api_provider: e.target.value })} />
+                </label>
+                <Button type="submit" variant="a2-primary" fullWidth>Salvar limites</Button>
+              </form>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* ABA 6: RELATÓRIOS CSV/PDF & AUDITORIA */}
+        {!loading && tab === "relatorios" ? (
+          <section style={{ display: "grid", gap: "18px" }}>
+            <div className="a2-card" style={{ display: "grid", gap: "12px" }}>
+              <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
+                Relatório auditável de custos (CSV e PDF)
+              </h2>
+              <p style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.78)" }}>
+                Fórmula oficial: <strong>distância × custo/km do eixo × fator da região</strong>
+              </p>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
+                <input
+                  className="abba-input"
+                  style={{ maxWidth: "180px" }}
+                  placeholder="Filtrar placa..."
+                  value={filterPlate}
+                  onChange={(e) => setFilterPlate(e.target.value)}
+                />
+                <input
+                  className="abba-input"
+                  style={{ maxWidth: "220px" }}
+                  placeholder="Filtrar cliente..."
+                  value={filterCustomer}
+                  onChange={(e) => setFilterCustomer(e.target.value)}
+                />
+                <Button variant="a2-ghost" onClick={handleFilterReport}>
+                  Aplicar filtro
+                </Button>
+                <Button variant="a2-primary" onClick={() => handleExportReport("csv")}>
+                  Baixar CSV
+                </Button>
+                <Button variant="a2-primary" onClick={() => handleExportReport("pdf")}>
+                  Baixar PDF
+                </Button>
+              </div>
+
+              {report ? (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", paddingTop: "8px", borderTop: "1px solid var(--abba-navy-border)" }}>
+                  <div>
+                    <div className="a2-metric-label">Viagens no filtro</div>
+                    <div className="a2-metric-value">{report.trips_count}</div>
+                  </div>
+                  <div>
+                    <div className="a2-metric-label">Distância total</div>
+                    <div className="a2-metric-value">{report.total_distance_km} km</div>
+                  </div>
+                  <div>
+                    <div className="a2-metric-label">Custo total auditável</div>
+                    <div className="a2-metric-value" style={{ color: "var(--abba-yellow)" }}>
+                      R$ {report.total_cost}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="a2-card" style={{ display: "grid", gap: "10px" }}>
+              <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 800 }}>
+                Trilha de Auditoria (quem mudou o quê e quando)
+              </h3>
+              <div style={{ display: "grid", gap: "6px", maxHeight: "340px", overflowY: "auto" }}>
+                {auditLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    style={{
+                      padding: "8px 10px",
+                      borderRadius: "8px",
+                      backgroundColor: "rgba(255,255,255,0.04)",
+                      fontFamily: "var(--font-mono)",
+                      fontSize: "11px",
+                    }}
+                  >
+                    <strong style={{ color: "var(--abba-yellow)" }}>{log.action}</strong>{" "}
+                    · {log.entity_type} #{log.entity_id} · por{" "}
+                    {log.actor_name || "Visitante/Sistema"} ·{" "}
+                    {new Date(log.created_at).toLocaleString("pt-BR")}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
+      </main>
+    </div>
+  );
+}
