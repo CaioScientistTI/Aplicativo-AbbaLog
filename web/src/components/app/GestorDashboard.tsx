@@ -83,7 +83,6 @@ export function GestorDashboard() {
 
   const loadAll = useCallback(async (token: string) => {
     setLoading(true);
-    setFeedback(null);
     try {
       const [
         leadsData,
