@@ -1,0 +1,79 @@
+from __future__ import annotations
+import csv, io
+from decimal import Decimal
+from django.db.models import Count, Sum
+from django.db.models.functions import TruncDay, TruncMonth, TruncYear
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from rest_framework import serializers, status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.response import Response
+from core.models import Trip, TripEvent, TripExpense
+from core.permissions import IsApprovedEmployee, IsGestor
+from core.services import record_audit
+
+class ExpenseSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=TripExpense; fields=["id","trip","category","direction","city","description","amount","occurred_at","created_by"]; read_only_fields=["id","trip","created_by"]
+    def validate_amount(self,v):
+        if v<=0: raise serializers.ValidationError("Valor deve ser positivo.")
+        return v
+class EventSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=TripEvent; fields=["id","trip","kind","city","note","occurred_at","lat","lng"]; read_only_fields=["id","trip"]
+
+def _trip_for_user(request,pk):
+    trip=get_object_or_404(Trip.objects.select_related("employee","vehicle"),pk=pk)
+    if request.user.role!="GESTOR" and trip.employee_id!=request.user.id:
+        return None
+    return trip
+
+@api_view(["GET","POST"])
+@permission_classes([IsApprovedEmployee])
+def trip_expenses(request,pk):
+    trip=_trip_for_user(request,pk)
+    if not trip: return Response({"detail":"Sem permissão."},status=403)
+    if request.method=="GET": return Response(ExpenseSerializer(trip.expenses.all(),many=True).data)
+    ser=ExpenseSerializer(data=request.data); ser.is_valid(raise_exception=True)
+    exp=ser.save(trip=trip,created_by=request.user)
+    record_audit(request.user,"TRIP_EXPENSE_CREATED","TripExpense",exp.id,{"trip_id":trip.id,"category":exp.category,"amount":str(exp.amount)})
+    return Response(ExpenseSerializer(exp).data,status=201)
+
+@api_view(["GET","POST"])
+@permission_classes([IsApprovedEmployee])
+def trip_events(request,pk):
+    trip=_trip_for_user(request,pk)
+    if not trip: return Response({"detail":"Sem permissão."},status=403)
+    if request.method=="GET": return Response(EventSerializer(trip.events.all(),many=True).data)
+    ser=EventSerializer(data=request.data); ser.is_valid(raise_exception=True)
+    ev=ser.save(trip=trip); record_audit(request.user,"TRIP_EVENT_CREATED","TripEvent",ev.id,{"trip_id":trip.id,"kind":ev.kind})
+    return Response(EventSerializer(ev).data,status=201)
+
+@api_view(["GET"])
+@permission_classes([IsGestor])
+def route_intelligence(request):
+    period=(request.query_params.get("period") or "month").lower()
+    trunc={"day":TruncDay,"month":TruncMonth,"year":TruncYear}.get(period,TruncMonth)
+    trips=Trip.objects.select_related("employee","vehicle").prefetch_related("expenses","events")
+    series=list(trips.annotate(bucket=trunc("started_at")).values("bucket").annotate(trips=Count("id"),distance_km=Sum("distance_km"),calculated_cost=Sum("calculated_cost")).order_by("bucket"))
+    expenses=TripExpense.objects.select_related("trip","trip__vehicle","trip__employee")
+    by_category=list(expenses.values("category","direction").annotate(total=Sum("amount"),items=Count("id")).order_by("category","direction"))
+    by_city=list(expenses.exclude(city="").values("city").annotate(total=Sum("amount"),items=Count("id")).order_by("-total")[:30])
+    by_vehicle=list(trips.values("vehicle__plate").annotate(trips=Count("id"),distance_km=Sum("distance_km"),calculated_cost=Sum("calculated_cost")).order_by("-distance_km"))
+    fmt=(request.query_params.get("export") or "json").lower()
+    rows=[]
+    for t in trips:
+        rows.append([t.id,t.started_at.isoformat(),t.employee.name,t.vehicle.plate if t.vehicle else "",t.customer_name,t.destination_label,str(t.distance_km),str(t.calculated_cost or ""),"VIAGEM","","",""])
+        for e in t.expenses.all(): rows.append([t.id,e.occurred_at.isoformat(),t.employee.name,t.vehicle.plate if t.vehicle else "",t.customer_name,e.city,"","","DESPESA",e.category,e.direction,str(e.amount)])
+    header=["viagem_id","data_hora","motorista","caminhao","cliente","cidade_destino","distancia_km","custo_calculado","tipo_registro","categoria","sentido","valor_despesa"]
+    if fmt=="csv":
+        out=io.StringIO(); w=csv.writer(out); w.writerow(header); w.writerows(rows)
+        r=HttpResponse(out.getvalue(),content_type="text/csv; charset=utf-8"); r["Content-Disposition"]='attachment; filename="abbalog-trilha-rota-bi.csv"'; return r
+    if fmt=="xlsx":
+        from openpyxl import Workbook
+        wb=Workbook(); ws=wb.active; ws.title="Trilha BI"; ws.append(header); [ws.append(r) for r in rows]
+        bio=io.BytesIO(); wb.save(bio)
+        r=HttpResponse(bio.getvalue(),content_type="application/vnd.openxmlformats-officedocumentocument.spreadsheetml.sheet"); r["Content-Disposition"]='attachment; filename="abbalog-trilha-rota-bi.xlsx"'; return r
+    def clean(x):
+        return [{k:(v.isoformat() if hasattr(v,"isoformat") else str(v) if isinstance(v,Decimal) else v) for k,v in row.items()} for row in x]
+    return Response({"period":period,"series":clean(series),"expenses_by_category":clean(by_category),"expenses_by_city":clean(by_city),"by_vehicle":clean(by_vehicle),"totals":{"trips":trips.count(),"distance_km":f'{(trips.aggregate(v=Sum("distance_km"))["v"] or Decimal(0)):.2f}',"calculated_cost":f'{(trips.aggregate(v=Sum("calculated_cost"))["v"] or Decimal(0)):.2f}',"expenses":f'{(expenses.aggregate(v=Sum("amount"))["v"] or Decimal(0)):.2f}'}})

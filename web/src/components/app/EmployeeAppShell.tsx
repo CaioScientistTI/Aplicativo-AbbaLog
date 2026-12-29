@@ -115,6 +115,7 @@ export function EmployeeAppShell() {
   const [selfieDataUrl, setSelfieDataUrl] = useState<string | null>(null);
   const [occurrenceNote, setOccurrenceNote] = useState("");
   const [manualDistance, setManualDistance] = useState("");
+  const [expenseCategory,setExpenseCategory]=useState("PEDAGIO"); const [expenseDirection,setExpenseDirection]=useState("IDA"); const [expenseCity,setExpenseCity]=useState(""); const [expenseAmount,setExpenseAmount]=useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [opBanner, setOpBanner] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
@@ -622,6 +623,11 @@ export function EmployeeAppShell() {
     }
   }
 
+  async function handleAddExpense() {
+    if (!session || !activeServerTrip || !expenseAmount) return;
+    try { await apiRequest(`/trips/${activeServerTrip.id}/expenses/`,{method:"POST",token:session.token,body:{category:expenseCategory,direction:expenseDirection,city:expenseCity,amount:expenseAmount}}); setExpenseAmount(""); setOpBanner({kind:"ok",text:"Despesa registrada na trilha da rota."}); }
+    catch(err){ setOpBanner({kind:"err",text:err instanceof Error?err.message:"Erro ao registrar despesa."}); }
+  }
   async function handleManualGpsPing() {
     if (!session || (!activeServerTrip && !offlineActiveTrip)) return;
     const coords = await getCurrentCoords();
@@ -1362,6 +1368,7 @@ export function EmployeeAppShell() {
                       </div>
                     </div>
 
+                    <div className="a2-card rota-glass" style={{display:"grid",gap:"8px"}}><strong>Registrar gasto da rota</strong><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px"}}><select className="abba-input" value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)} aria-label="Categoria da despesa"><option value="PEDAGIO">Pedágio</option><option value="COMBUSTIVEL">Combustível</option><option value="ALIMENTACAO">Alimentação</option><option value="MANUTENCAO">Manutenção</option><option value="OUTRO">Outro</option></select><select className="abba-input" value={expenseDirection} onChange={e=>setExpenseDirection(e.target.value)} aria-label="Sentido"><option value="IDA">Ida</option><option value="VOLTA">Volta</option></select><input className="abba-input" placeholder="Cidade" value={expenseCity} onChange={e=>setExpenseCity(e.target.value)} /><input className="abba-input" type="number" min="0" step="0.01" placeholder="Valor R$" value={expenseAmount} onChange={e=>setExpenseAmount(e.target.value)} /></div><Button variant="a2-ghost" fullWidth onClick={handleAddExpense}>Salvar despesa</Button></div>
                     <Button variant="a2-ghost" fullWidth onClick={handleManualGpsPing}>
                       Atualizar ponto GPS agora
                     </Button>

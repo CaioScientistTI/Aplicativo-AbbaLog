@@ -393,6 +393,10 @@ export function GestorDashboard() {
     }
   }
 
+  async function handleExportRouteBi(fmt: "csv" | "xlsx") {
+    try { await apiDownloadFile(`/reports/route-intelligence/?export=${fmt}`, `abbalog-trilha-rota-bi.${fmt}`, token); }
+    catch(err){ setFeedback({kind:"err",text:err instanceof Error?err.message:"Erro ao baixar BI."}); }
+  }
   async function handleExportReport(fmt: "csv" | "pdf") {
     const q = new URLSearchParams({ export: fmt });
     if (filterPlate.trim()) q.set("plate", filterPlate.trim());
@@ -503,7 +507,7 @@ export function GestorDashboard() {
               ["alertas", `Alertas (${openAlertsCount})`],
               ["equipe", `Equipe (${employees.length})`],
               ["cadastros", "Cadastros & Limites"],
-              ["relatorios", "Relatórios CSV/PDF & Auditoria"],
+              ["relatorios", "Trilha, BI, relatórios e auditoria"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -1028,6 +1032,8 @@ export function GestorDashboard() {
                 <Button variant="a2-primary" onClick={() => handleExportReport("pdf")}>
                   Baixar PDF
                 </Button>
+                <Button variant="a2-primary" onClick={() => handleExportRouteBi("xlsx")}>Power BI XLSX</Button>
+                <Button variant="a2-ghost" onClick={() => handleExportRouteBi("csv")}>Trilha CSV</Button>
               </div>
 
               {report ? (

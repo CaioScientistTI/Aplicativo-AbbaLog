@@ -44,5 +44,8 @@ urlpatterns = [
     path("alerts/", views.alerts_list, name="alerts-list"),
     path("alerts/<int:pk>/ack/", views.alert_acknowledge, name="alert-ack"),
     path("audit/", views.audit_list, name="audit-list"),
+    path("trips/<int:pk>/expenses/", views.trip_expenses, name="trip-expenses"),
+    path("trips/<int:pk>/events/", views.trip_events, name="trip-events"),
+    path("reports/route-intelligence/", views.route_intelligence, name="route-intelligence"),
     path("reports/costs/", views.reports_costs, name="reports-costs"),
 ]
