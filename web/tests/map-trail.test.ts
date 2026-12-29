@@ -1,0 +1,2 @@
+import test from "node:test"; import assert from "node:assert/strict"; import {sampleTrail,trailBounds,validMapPoint,OSM_ATTRIBUTION} from "../src/lib/map-trail";
+test("mapa valida e amostra trilha",()=>{assert.equal(validMapPoint({lat:-22.9,lng:-47.1}),true);assert.equal(validMapPoint({lat:999,lng:0}),false);const pts=Array.from({length:1000},(_,i)=>({lat:-22+i/1000,lng:-47}));assert.equal(sampleTrail(pts,100).length,100);assert.deepEqual(trailBounds(pts.slice(0,2)),[[-22,-47],[-21.999,-47]]);assert.match(OSM_ATTRIBUTION,/OpenStreetMap/);});

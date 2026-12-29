@@ -13,6 +13,7 @@
     "src/lib/site-data.ts",
     "src/lib/app-api.ts",
     "src/lib/offline-queue.ts",
+    "src/lib/map-trail.ts",
     "tests/**/*.ts"
   ]
 }

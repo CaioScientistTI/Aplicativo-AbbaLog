@@ -65,6 +65,8 @@ export interface TripGpsPointDto {
   source: string;
 }
 
+export interface TripExpenseDto { id:number; trip:number; category:string; direction:string; city:string; description:string; amount:string; lat:number|null; lng:number|null; occurred_at:string; created_by:number|null; }
+export interface TripEventDto { id:number; trip:number; kind:string; city:string; note:string; occurred_at:string; lat:number|null; lng:number|null; }
 export interface TripPhotoDto {
   id: number;
   client_sync_id: string | null;

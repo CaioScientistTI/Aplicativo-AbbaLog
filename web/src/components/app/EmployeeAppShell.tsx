@@ -17,6 +17,8 @@ import {
   type OperationRegionDto,
   type StoredSession,
   type TripDto,
+  type TripEventDto,
+  type TripExpenseDto,
   type VehicleDto,
 } from "@/lib/app-api";
 import {
@@ -32,6 +34,7 @@ import {
   type PersistedOfflineTrip,
 } from "@/lib/offline-queue";
 import { PwaInstallCard } from "./PwaInstallCard";
+import { TripTrailMap } from "./TripTrailMap";
 import { SITE_CONFIG } from "@/lib/site-data";
 import { roleLabel, tariffLabel, tripStatusLabel } from "@/lib/app-labels";
 
@@ -122,6 +125,10 @@ export function EmployeeAppShell() {
   const [opBanner, setOpBanner] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
   const [offlineActiveTrip, setOfflineActiveTrip] = useState<PersistedOfflineTrip | null>(null);
+  const [gpsPaused,setGpsPaused]=useState(false);
+  const [tripExpenses,setTripExpenses]=useState<{tripId:number;items:TripExpenseDto[]}|null>(null);
+  const [tripEvents,setTripEvents]=useState<{tripId:number;items:TripEventDto[]}|null>(null);
+  const [expenseSaving,setExpenseSaving]=useState(false);
 
   const watchIdRef = useRef<number | null>(null);
 
@@ -236,6 +243,8 @@ export function EmployeeAppShell() {
 
   const activeServerTrip =
     trips.find((t) => t.status === "EM_ANDAMENTO") || null;
+  const mapTripId = activeServerTrip?.id || trips[0]?.id || null;
+  useEffect(()=>{ if(!session||!mapTripId) return; let cancelled=false; apiRequest<TripExpenseDto[]>(`/trips/${mapTripId}/expenses/`,{token:session.token}).then(e=>{if(!cancelled)setTripExpenses({tripId:mapTripId,items:e});}).catch(()=>{}); apiRequest<TripEventDto[]>(`/trips/${mapTripId}/events/`,{token:session.token}).then(v=>{if(!cancelled)setTripEvents({tripId:mapTripId,items:v});}).catch(()=>{}); return ()=>{cancelled=true;}; },[session,mapTripId,trips.length]);
 
   // Rastreamento GPS somente durante jornada ativa (LGPD)
   useEffect(() => {
@@ -243,7 +252,7 @@ export function EmployeeAppShell() {
       !session ||
       session.employee.role !== "MOTORISTA" ||
       (!activeServerTrip && !offlineActiveTrip) ||
-      !gpsConsent ||
+      !gpsConsent || gpsPaused ||
       typeof navigator === "undefined" ||
       !("geolocation" in navigator)
     ) {
@@ -315,7 +324,7 @@ export function EmployeeAppShell() {
         watchIdRef.current = null;
       }
     };
-  }, [session, activeServerTrip, offlineActiveTrip, gpsConsent]);
+  }, [session, activeServerTrip, offlineActiveTrip, gpsConsent, gpsPaused]);
 
   async function handleAuthSubmit(ev: React.FormEvent) {
     ev.preventDefault();
@@ -417,7 +426,7 @@ export function EmployeeAppShell() {
     }
     saveStoredSession(null);
     setSession(null);
-    setTrips([]);
+    setTrips([]); setTripExpenses(null); setTripEvents(null);
     setPin("");
     if (revokeAll) {
       setAuthInfo("Todas as suas sessões ativas foram revogadas em todos os dispositivos.");
@@ -627,12 +636,13 @@ export function EmployeeAppShell() {
   }
 
   async function handleAddExpense() {
-    if (!session || !activeServerTrip || !expenseAmount) return;
-    try { await apiRequest(`/trips/${activeServerTrip.id}/expenses/`,{method:"POST",token:session.token,body:{category:expenseCategory,direction:expenseDirection,city:expenseCity,amount:expenseAmount}}); setExpenseAmount(""); setOpBanner({kind:"ok",text:"Despesa registrada na trilha da rota."}); }
-    catch(err){ setOpBanner({kind:"err",text:err instanceof Error?err.message:"Erro ao registrar despesa."}); }
+    if (!session || !activeServerTrip || !expenseAmount || expenseSaving) return; setExpenseSaving(true);
+    try { const coords=(!gpsPaused&&gpsConsent)?await getCurrentCoords():null; const saved=await apiRequest<TripExpenseDto>(`/trips/${activeServerTrip.id}/expenses/`,{method:"POST",token:session.token,body:{category:expenseCategory,direction:expenseDirection,city:expenseCity,amount:expenseAmount,lat:coords?.lat??null,lng:coords?.lng??null,client_sync_id:generateSyncId("expense")}}); setTripExpenses(prev=>({tripId:activeServerTrip.id,items:[...(prev?.tripId===activeServerTrip.id?prev.items:[]),saved]})); setExpenseAmount(""); setOpBanner({kind:"ok",text:coords?"Despesa registrada com marcador no mapa.":"Despesa registrada sem GPS; cidade ficou salva."}); }
+    catch(err){ setOpBanner({kind:"err",text:err instanceof Error?err.message:"Erro ao registrar despesa."}); } finally{setExpenseSaving(false);}
   }
   async function handleManualGpsPing() {
     if (!session || (!activeServerTrip && !offlineActiveTrip)) return;
+    if(gpsPaused||!gpsConsent){setOpBanner({kind:"warn",text:"GPS pausado/sem consentimento: nenhum ponto foi capturado."});return;}
     const coords = await getCurrentCoords();
     if (!coords) {
       setOpBanner({
@@ -1373,7 +1383,8 @@ export function EmployeeAppShell() {
                       </div>
                     </div>
 
-                    <div className="a2-card rota-glass" style={{display:"grid",gap:"8px"}}><strong>Registrar gasto da rota</strong><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px"}}><select className="abba-input" value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)} aria-label="Categoria da despesa"><option value="PEDAGIO">Pedágio</option><option value="COMBUSTIVEL">Combustível</option><option value="ALIMENTACAO">Alimentação</option><option value="MANUTENCAO">Manutenção</option><option value="OUTRO">Outro</option></select><select className="abba-input" value={expenseDirection} onChange={e=>setExpenseDirection(e.target.value)} aria-label="Sentido"><option value="IDA">Ida</option><option value="VOLTA">Volta</option></select><input className="abba-input" placeholder="Cidade" value={expenseCity} onChange={e=>setExpenseCity(e.target.value)} /><input className="abba-input" type="number" min="0" step="0.01" placeholder="Valor R$" value={expenseAmount} onChange={e=>setExpenseAmount(e.target.value)} /></div><Button variant="a2-ghost" fullWidth onClick={handleAddExpense}>Salvar despesa</Button></div>
+                    <div className="a2-card rota-glass" style={{display:"grid",gap:"8px"}}><strong>Registrar gasto da rota</strong><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px"}}><select className="abba-input" value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)} aria-label="Categoria da despesa"><option value="PEDAGIO">Pedágio</option><option value="COMBUSTIVEL">Combustível</option><option value="ALIMENTACAO">Alimentação</option><option value="MANUTENCAO">Manutenção</option><option value="OUTRO">Outro</option></select><select className="abba-input" value={expenseDirection} onChange={e=>setExpenseDirection(e.target.value)} aria-label="Sentido"><option value="IDA">Ida</option><option value="VOLTA">Volta</option></select><input className="abba-input" placeholder="Cidade" value={expenseCity} onChange={e=>setExpenseCity(e.target.value)} /><input id="expense-amount" className="abba-input" type="number" min="0" step="0.01" placeholder="Valor R$" value={expenseAmount} onChange={e=>setExpenseAmount(e.target.value)} /></div><Button variant="a2-ghost" fullWidth loading={expenseSaving} onClick={handleAddExpense}>Salvar despesa</Button></div>
+                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}><Button variant="a2-primary" fullWidth onClick={()=>{setExpenseCategory("PEDAGIO");document.getElementById("expense-amount")?.focus();}}>＋ Pedágio</Button><Button variant="a2-ghost" fullWidth onClick={()=>setGpsPaused(v=>!v)}>{gpsPaused?"Retomar GPS":"Pausar GPS"}</Button></div>
                     <Button variant="a2-ghost" fullWidth onClick={handleManualGpsPing}>
                       Atualizar ponto GPS agora
                     </Button>
@@ -1456,6 +1467,7 @@ export function EmployeeAppShell() {
               Suas jornadas
             </h2>
             <PwaInstallCard />
+            {trips[0] ? <TripTrailMap points={trips[0].gps_points} tripId={trips[0].id} expenses={tripExpenses?.tripId===trips[0].id?tripExpenses.items:[]} events={tripEvents?.tripId===trips[0].id?tripEvents.items:[]} /> : null}
 
             {loadingData ? (
               <StateCard
@@ -1532,6 +1544,7 @@ export function EmployeeAppShell() {
                   </div>
                 </div>
 
+                <TripTrailMap points={latestTrip.gps_points} tripId={latestTrip.id} expenses={tripExpenses?.tripId===trips[0].id?tripExpenses.items:[]} events={tripEvents?.tripId===trips[0].id?tripEvents.items:[]} />
                 <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.8)", borderTop: "1px solid var(--abba-navy-border)", paddingTop: "10px", display: "grid", gap: "4px" }}>
                   <div>
                     <strong>Como foi calculado:</strong> {latestTrip.distance_km} km ×{" "}
