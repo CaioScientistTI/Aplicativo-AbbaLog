@@ -77,12 +77,20 @@ export const SITE_CONFIG = {
    * com fallback para os canais comerciais oficiais confirmados da Abba Log Transportes.
    */
   getWhatsappPrimaryDigits(): string {
-    return (process.env.NEXT_PUBLIC_WHATSAPP_PRIMARY || "5519991689800").replace(/\D/g, "");
+    return normalizeBrazilWhatsappDigits(process.env.NEXT_PUBLIC_WHATSAPP_PRIMARY || "5519991689800");
   },
   getWhatsappSecondaryDigits(): string {
-    return (process.env.NEXT_PUBLIC_WHATSAPP_SECONDARY || "5519994784183").replace(/\D/g, "");
+    return normalizeBrazilWhatsappDigits(process.env.NEXT_PUBLIC_WHATSAPP_SECONDARY || "5519994784183");
   },
 };
+
+export function normalizeBrazilWhatsappDigits(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  if (digits.startsWith("55") && digits.length >= 12) return digits;
+  if (digits.length === 11) return `55${digits}`;
+  if (digits.length === 10) return `55${digits.slice(0, 2)}9${digits.slice(2)}`;
+  return digits;
+}
 
 export function formatBrazilPhone(digits: string): string {
   const clean = digits.replace(/\D/g, "");

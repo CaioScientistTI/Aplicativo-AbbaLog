@@ -9,10 +9,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/frota",
     "/sobre",
     "/contato",
-    "/privacidade",
-    "/cookies",
   ].map((path) => ({
     url: `${baseUrl}${path}`,
+    lastModified: new Date(),
     changeFrequency: "weekly" as const,
     priority: path === "" ? 1 : 0.7,
   }));

@@ -45,3 +45,8 @@ a {
   outline: 2px solid var(--abba-cyan);
   outline-offset: 2px;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

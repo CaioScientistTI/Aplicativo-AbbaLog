@@ -67,6 +67,7 @@ export function buildLocalBusinessSchema(type: "LocalBusiness" | "MovingCompany"
     logo: `${baseUrl}/brand/logo-abba-log.png`,
     telephone,
     email: SITE_CONFIG.emails[0],
+    sameAs: ["https://www.instagram.com/abbalogtransportes/"],
     address: {
       "@type": "PostalAddress",
       streetAddress: `${SITE_CONFIG.streetAddress} - ${SITE_CONFIG.neighborhood}`,
