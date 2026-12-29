@@ -1024,3 +1024,29 @@
     align-items: stretch;
   }
 }
+
+/* ---------- App Modelo 1 · Rota Viva ---------- */
+.rota-shell{position:relative;isolation:isolate;background:radial-gradient(circle at 85% -10%,rgba(0,174,239,.34),transparent 34%),radial-gradient(circle at -15% 35%,rgba(255,212,0,.16),transparent 30%),linear-gradient(165deg,#04172e 0%,#06264d 52%,#031326 100%)!important}
+.rota-shell::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.32;background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(to bottom,black,transparent 78%)}
+.rota-hero{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.18);border-radius:28px;min-height:190px;box-shadow:0 24px 60px rgba(0,0,0,.38);background:#06264d}
+.rota-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 58%;transform:scale(1.03)}
+.rota-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,19,38,.94) 0%,rgba(3,19,38,.72) 48%,rgba(3,19,38,.12) 100%),linear-gradient(to top,rgba(3,19,38,.82),transparent 58%)}
+.rota-hero__content{position:relative;z-index:2;padding:24px;max-width:78%;display:grid;gap:8px}
+.rota-kicker{color:var(--abba-yellow);font-size:11px;font-weight:900;letter-spacing:.16em;text-transform:uppercase}
+.rota-title{margin:0;font-size:clamp(28px,8vw,42px);line-height:.98;letter-spacing:-.035em;font-weight:900}
+.rota-lead{margin:0;color:rgba(255,255,255,.84);font-size:14px;line-height:1.5}
+.rota-route{position:absolute;z-index:2;left:18px;right:18px;bottom:14px;height:54px;overflow:visible}
+.rota-route path{fill:none;stroke:var(--abba-yellow);stroke-width:3;stroke-linecap:round;stroke-dasharray:7 9;animation:rota-dash 1.6s linear infinite;filter:drop-shadow(0 0 7px rgba(255,212,0,.65))}
+.rota-route circle{fill:#fff;stroke:var(--abba-yellow);stroke-width:3}
+@keyframes rota-dash{to{stroke-dashoffset:-32}}
+.rota-glass{background:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.055))!important;border:1px solid rgba(255,255,255,.17)!important;border-radius:24px!important;box-shadow:0 20px 48px rgba(0,0,0,.28);backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25)}
+.rota-card{transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+
+.rota-progress{height:9px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
+.rota-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#00aeef,var(--abba-yellow));transition:width .6s ease}
+.rota-big{overflow-wrap:anywhere;font-size:clamp(30px,9vw,46px)!important;line-height:1;letter-spacing:-.04em}
+.rota-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;background:rgba(255,212,0,.14);border:1px solid rgba(255,212,0,.38);color:#ffe45c;font-size:12px;font-weight:800}
+.rota-tabbar{background:rgba(3,19,38,.88)!important;backdrop-filter:blur(18px);border-top:1px solid rgba(255,255,255,.14)!important}
+.rota-tabbar .a2-tab{border-radius:16px;margin:2px}
+.rota-tabbar .a2-tab--active{background:var(--abba-yellow);color:#06264d;box-shadow:0 8px 24px rgba(255,212,0,.24)}
+@media (prefers-reduced-motion:reduce){.rota-route path{animation:none}.rota-card,.rota-progress span{transition:none}}

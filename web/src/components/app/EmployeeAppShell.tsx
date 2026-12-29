@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { BrandLogo } from "@/components/design-system/BrandLogo";
 import { Button } from "@/components/design-system/Button";
 import { StateCard } from "@/components/design-system/StateCard";
@@ -32,6 +33,7 @@ import {
 } from "@/lib/offline-queue";
 import { PwaInstallCard } from "./PwaInstallCard";
 import { SITE_CONFIG } from "@/lib/site-data";
+import { roleLabel, tariffLabel, tripStatusLabel } from "@/lib/app-labels";
 
 type AppTab = "inicio" | "jornada" | "viagem";
 type AuthMode = "login" | "register" | "bootstrap";
@@ -539,7 +541,7 @@ export function EmployeeAppShell() {
       setSelfieDataUrl(null);
       setOpBanner({
         kind: "warn",
-        text: "Salvo localmente no aparelho (IndexedDB): aguardando envio automático ao servidor quando o sinal voltar.",
+        text: "Salvo neste aparelho. Será enviado automaticamente quando o sinal voltar.",
       });
     } finally {
       setActionLoading(false);
@@ -670,10 +672,9 @@ export function EmployeeAppShell() {
   // -------------------- TELA DE LOGIN / CADASTRO PIN (A2) --------------------
   if (!session) {
     return (
-      <div
+      <div className="rota-shell"
         style={{
           minHeight: "100dvh",
-          backgroundColor: "var(--abba-navy-deep)",
           color: "var(--abba-white)",
           padding: "calc(env(safe-area-inset-top, 12px) + 16px) 16px calc(env(safe-area-inset-bottom, 12px) + 24px)",
           display: "flex",
@@ -707,8 +708,9 @@ export function EmployeeAppShell() {
             </Link>
           </div>
 
+          <section className="rota-hero" aria-label="Frota Abba Log em rota"><Image src="/frota/scania-sider.webp" alt="" fill priority sizes="(max-width: 520px) 100vw, 420px" /><div className="rota-hero__content"><span className="rota-kicker">Rota Viva · Equipe</span><h2 className="rota-title">Sua jornada começa aqui.</h2><p className="rota-lead">Veículo, tempo, GPS e custos acompanhados com clareza, mesmo sem sinal.</p><span className="rota-chip">{online ? "● Conectado agora" : "● Offline, fila protegida"}</span></div><svg className="rota-route" viewBox="0 0 360 54" preserveAspectRatio="none" aria-hidden="true"><path d="M8 44 C80 8,150 52,225 22 S330 12,352 28"/><circle cx="8" cy="44" r="5"/><circle cx="352" cy="28" r="5"/></svg></section>
           <div role="status" aria-live="polite" style={{display:"flex",justifyContent:"space-between",gap:"8px",fontSize:"12px",color:"rgba(255,255,255,0.82)"}}><span>{online ? "● Online" : "● Offline — registros ficam na fila do aparelho"}</span><span>{queueSnapshot.pendingCount + queueSnapshot.savedLocallyCount + queueSnapshot.failedCount} pendência(s)</span></div>
-          <div className="a2-card" style={{ padding: "20px", display: "grid", gap: "16px" }}>
+          <div className="a2-card rota-glass" style={{ padding: "20px", display: "grid", gap: "16px" }}>
             <div className="state-switch-bar" style={{ flexWrap: "wrap" }}>
               <button
                 type="button"
@@ -881,10 +883,9 @@ export function EmployeeAppShell() {
     queueSnapshot.failedCount;
 
   return (
-    <div
+    <div className="rota-shell"
       style={{
         minHeight: "100dvh",
-        backgroundColor: "var(--abba-navy)",
         color: "var(--abba-white)",
         display: "flex",
         flexDirection: "column",
@@ -913,7 +914,7 @@ export function EmployeeAppShell() {
               {emp.name}
             </div>
             <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.7)", display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
-              <span>{emp.role}</span>
+              <span>{roleLabel(emp.role)}</span>
               <span>·</span>
               <span style={{ color: online ? "#8ef0c0" : "var(--abba-yellow)" }}>
                 {online ? "Online" : "Offline"}
@@ -1003,7 +1004,7 @@ export function EmployeeAppShell() {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
               <span className="a2-metric-label" style={{ color: "#fff" }}>
-                Status da sincronização (IndexedDB)
+                Sincronização dos registros
               </span>
               <div style={{ display: "flex", gap: "6px" }}>
                 {queueSnapshot.failedCount > 0 ? (
@@ -1128,11 +1129,11 @@ export function EmployeeAppShell() {
 
             {/* Hora atual e tempo de jornada */}
             <div className="a2-clock-grid">
-              <div className="a2-card">
+              <div className="a2-card rota-glass rota-card">
                 <div className="a2-metric-label">Hora atual</div>
-                <div className="a2-metric-value">{formatClock(nowMs)}</div>
+                <div className="a2-metric-value rota-big">{formatClock(nowMs)}</div>
               </div>
-              <div className="a2-card">
+              <div className="a2-card rota-glass rota-card">
                 <div className="a2-metric-label">Tempo de jornada</div>
                 <div
                   className="a2-metric-value"
@@ -1435,7 +1436,7 @@ export function EmployeeAppShell() {
         {tab === "jornada" ? (
           <div style={{ display: "grid", gap: "14px" }}>
             <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
-              Minhas jornadas e instalação
+              Suas jornadas
             </h2>
             <PwaInstallCard />
 
@@ -1453,17 +1454,17 @@ export function EmployeeAppShell() {
                 theme="dark"
                 eyebrow="Sem registros"
                 title="Nenhuma jornada registrada ainda"
-                description="Inicie sua primeira jornada na aba Início."
+                description="Quando você iniciar na aba Início, o registro aparecerá aqui com tempo, distância e sincronização."
               />
             ) : (
               trips.slice(0, 12).map((t) => (
-                <div key={t.id} className="a2-card" style={{ display: "grid", gap: "4px", fontSize: "13px" }}>
+                <div key={t.id} className="a2-card rota-glass rota-card" style={{ display: "grid", gap: "8px", fontSize: "13px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <strong>
-                      #{t.id} · {t.vehicle_plate || t.role_snapshot}
+                      #{t.id} · {t.vehicle_plate || roleLabel(t.role_snapshot)}
                     </strong>
                     <span className="abba-badge abba-badge--pending-dark">
-                      {t.status}
+                      {tripStatusLabel(t.status)}
                     </span>
                   </div>
                   <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)" }}>
@@ -1483,7 +1484,7 @@ export function EmployeeAppShell() {
         {tab === "viagem" ? (
           <div style={{ display: "grid", gap: "14px" }}>
             <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
-              Resumo auditável da viagem
+              Resumo da viagem
             </h2>
 
             {!latestTrip ? (
@@ -1495,34 +1496,30 @@ export function EmployeeAppShell() {
                 description="Ao iniciar ou finalizar uma jornada, distância, tempo e custo auditável aparecerão aqui."
               />
             ) : (
-              <div className="a2-card" style={{ display: "grid", gap: "12px" }}>
+              <div className="a2-card rota-glass rota-card" style={{ display: "grid", gap: "14px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span className="a2-metric-label">Viagem #{latestTrip.id}</span>
-                  <span className="abba-badge abba-badge--yellow">{latestTrip.status}</span>
+                  <span className="abba-badge abba-badge--yellow">{tripStatusLabel(latestTrip.status)}</span>
                 </div>
 
                 <div className="a2-clock-grid">
                   <div>
                     <div className="a2-metric-label">Distância</div>
-                    <div className="a2-metric-value">{latestTrip.distance_km} km</div>
+                    <div className="a2-metric-value rota-big">{latestTrip.distance_km} km</div>
                   </div>
                   <div>
                     <div className="a2-metric-label">Custo calculado</div>
                     <div className="a2-metric-value" style={{ color: "var(--abba-yellow)" }}>
-                      {latestTrip.calculated_cost
-                        ? `R$ ${latestTrip.calculated_cost}`
-                        : "Tarifa pendente"}
+                      {tariffLabel(latestTrip.calculated_cost)}
                     </div>
                   </div>
                 </div>
 
                 <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.8)", borderTop: "1px solid var(--abba-navy-border)", paddingTop: "10px", display: "grid", gap: "4px" }}>
                   <div>
-                    <strong>Fórmula auditável:</strong> {latestTrip.distance_km} km ×{" "}
-                    {latestTrip.applied_cost_per_km
-                      ? `R$ ${latestTrip.applied_cost_per_km}/km`
-                      : "[PREENCHER: tarifa do eixo]"}{" "}
-                    × fator {latestTrip.applied_region_factor}
+                    <strong>Como foi calculado:</strong> {latestTrip.distance_km} km ×{" "}
+                    {latestTrip.applied_cost_per_km ? `R$ ${latestTrip.applied_cost_per_km}/km` : "tarifa ainda não definida pela gestão"}{" "}
+                    · ajuste regional {latestTrip.applied_region_factor}
                   </div>
                   <div>
                     <strong>Placa / Eixos:</strong>{" "}
@@ -1547,7 +1544,7 @@ export function EmployeeAppShell() {
 
       {/* Navegação inferior fixa A2: Início · Jornada · Viagem */}
       <nav
-        className="a2-tabbar"
+        className="a2-tabbar rota-tabbar"
         aria-label="Navegação inferior do aplicativo"
         style={{
           position: "fixed",
