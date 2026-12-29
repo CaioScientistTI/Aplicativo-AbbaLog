@@ -51,13 +51,14 @@ class EmployeeSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "matricula",
             "role",
             "approval_status",
             "helper_photo_required",
             "lgpd_gps_consent_at",
             "created_at",
         ]
-        read_only_fields = ["id", "created_at", "lgpd_gps_consent_at"]
+        read_only_fields = ["id", "matricula", "created_at", "lgpd_gps_consent_at"]
 
 
 class EmployeeSessionSerializer(serializers.ModelSerializer):
@@ -112,7 +113,9 @@ class GestorBootstrapSerializer(serializers.Serializer):
 
 
 class EmployeeLoginSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=120)
+    name = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    matricula = serializers.IntegerField(required=False, min_value=1001)
+    identifier = serializers.CharField(max_length=120, required=False, allow_blank=True)
     pin = serializers.CharField(min_length=4, max_length=8, write_only=True)
     device_info = serializers.CharField(max_length=200, required=False, allow_blank=True)
 

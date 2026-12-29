@@ -224,6 +224,12 @@ export function GestorDashboard() {
     }
   }
 
+  async function handleResetPin(empId: number, empName: string) {
+    const pin = window.prompt(`Novo PIN numérico (4 a 8 dígitos) para ${empName}:`);
+    if (!pin) return;
+    if (window.prompt("Confirme o novo PIN:") !== pin) { setFeedback({kind:"err",text:"PINs não conferem."}); return; }
+    try { await apiRequest(`/employees/${empId}/reset-pin/`, { method: "POST", body: { pin }, token }); setFeedback({kind:"ok",text:`PIN de ${empName} redefinido; sessões revogadas.`}); await loadAll(token); } catch(err) { setFeedback({kind:"err",text:err instanceof Error?err.message:"Erro ao redefinir PIN."}); }
+  }
   async function handleDeleteEmployee(empId: number, empName: string) {
     if (!window.confirm(`Excluir o acesso de ${empName}? Sessões serão revogadas.`)) return;
     setFeedback(null);
@@ -846,7 +852,7 @@ export function GestorDashboard() {
                 }}
               >
                 <div>
-                  <strong>{emp.name}</strong>{" "}
+                  <strong>{emp.name}</strong> <span>Matrícula {emp.matricula ?? "—"}</span>{" "}
                   <span className="abba-badge abba-badge--pending-dark">{emp.role}</span>{" "}
                   <span className="abba-badge abba-badge--yellow">{emp.approval_status}</span>
                 </div>
@@ -886,6 +892,7 @@ export function GestorDashboard() {
                       Revogar sessões
                     </Button>
                   ) : null}
+                  <Button variant="a2-ghost" style={{padding:"7px 12px",fontSize:"12px"}} onClick={() => void handleResetPin(emp.id, emp.name)}>Redefinir PIN</Button>
                   {emp.role !== "GESTOR" && emp.id !== session.employee.id ? (
                     <Button variant="a2-stop" style={{ padding: "7px 12px", fontSize: "12px" }} onClick={() => void handleDeleteEmployee(emp.id, emp.name)}>
                       Excluir acesso

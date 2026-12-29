@@ -172,10 +172,10 @@ class SecurityAndAuthTests(TestCase):
     def test_role_isolation_and_cross_employee_trip_protection(self):
         _, gestor_token = bootstrap_test_gestor(self.client)
         _, drv_a_token = register_approve_and_login_employee(
-            self.client, gestor_token, name="Motorista A", role="MOTORISTA", pin="1111"
+            self.client, gestor_token, name="Motorista A", role="MOTORISTA", pin="2468"
         )
         _, drv_b_token = register_approve_and_login_employee(
-            self.client, gestor_token, name="Motorista B", role="MOTORISTA", pin="2222"
+            self.client, gestor_token, name="Motorista B", role="MOTORISTA", pin="9753"
         )
 
         # Usuario comum nao pode criar veiculo, tarifa, regiao ou ler leads/funcionarios
@@ -231,3 +231,17 @@ class SecurityAndAuthTests(TestCase):
             ).status_code,
             403,
         )
+
+class MatriculaTests(TestCase):
+    def test_register_generates_matricula_and_login_by_matricula_or_name(self):
+        res=self.client.post("/api/v1/auth/register/",{"name":"Matricula Teste","role":"MOTORISTA","pin":"2468"},content_type="application/json")
+        self.assertEqual(res.status_code,201); mat=res.json()["employee"]["matricula"]; self.assertGreaterEqual(mat,1001)
+        self.assertEqual(self.client.post("/api/v1/auth/login/",{"identifier":str(mat),"pin":"2468"},content_type="application/json").status_code,200)
+        self.assertEqual(self.client.post("/api/v1/auth/login/",{"name":"Matricula Teste","pin":"2468"},content_type="application/json").status_code,200)
+    def test_gestor_resets_pin_and_revokes(self):
+        _,gt=bootstrap_test_gestor(self.client)
+        reg=self.client.post("/api/v1/auth/register/",{"name":"Reset Teste","role":"AJUDANTE","pin":"2468"},content_type="application/json").json()
+        out=self.client.post(f"/api/v1/employees/{reg['employee']['id']}/reset-pin/",{"pin":"9753"},content_type="application/json",**auth_headers(gt))
+        self.assertEqual(out.status_code,200)
+        self.assertEqual(self.client.get("/api/v1/auth/me/",**auth_headers(reg["token"])).status_code,401)
+        self.assertEqual(self.client.post("/api/v1/auth/login/",{"identifier":str(reg["employee"]["matricula"]),"pin":"9753"},content_type="application/json").status_code,200)

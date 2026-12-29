@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Max
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -67,6 +68,8 @@ def auth_register(request):
     role = ser.validated_data["role"]
     pin = ser.validated_data["pin"]
     norm = Employee.normalize_name(name)
+    if len(set(pin))==1 or pin in {"1234","123456","12345678"}:
+        return Response({"detail":"Escolha um PIN menos previsível."},status=status.HTTP_400_BAD_REQUEST)
 
     with transaction.atomic():
         if Employee.objects.select_for_update().filter(normalized_name=norm).exists():
@@ -89,7 +92,7 @@ def auth_register(request):
             "EMPLOYEE_REGISTERED_AUTO_APPROVED",
             "Employee",
             emp.id,
-            {"role": emp.role, "approval_status": emp.approval_status},
+            {"role": emp.role, "approval_status": emp.approval_status, "matricula": emp.matricula},
         )
 
     return Response(
@@ -176,13 +179,22 @@ def auth_bootstrap_gestor(request):
 def auth_login(request):
     ser = EmployeeLoginSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
-    norm = Employee.normalize_name(ser.validated_data["name"])
+    identifier = str(ser.validated_data.get("identifier") or ser.validated_data.get("matricula") or ser.validated_data.get("name") or "").strip()
+    if not identifier:
+        return Response({"detail": "Informe sua matrícula ou nome."}, status=status.HTTP_400_BAD_REQUEST)
+    norm = Employee.normalize_name(identifier)
     pin = ser.validated_data["pin"]
     device = ser.validated_data.get("device_info", "") or request.META.get(
         "HTTP_USER_AGENT", ""
     )
 
-    acct_key = f"acct:{norm}"
+    if identifier.isascii() and identifier.isdigit():
+        if len(identifier)>9 or (len(identifier)>1 and identifier.startswith("0")):
+            return Response({"detail":"Matrícula inválida."},status=status.HTTP_400_BAD_REQUEST)
+        resolved=Employee.objects.filter(matricula=int(identifier)).first()
+    else:
+        resolved=Employee.objects.filter(normalized_name=norm).first()
+    acct_key = f"acct:{resolved.id if resolved else norm}"
     origin_key = f"orig:{extract_origin_fingerprint(request)}"
 
     acct_ok, acct_retry = check_rate_limit(acct_key)
@@ -201,7 +213,7 @@ def auth_login(request):
             f"Muitas tentativas de login falhas. Tente novamente em {retry_after} segundos.",
         )
 
-    emp = Employee.objects.filter(normalized_name=norm).first()
+    emp = resolved
     if not emp or not emp.verify_pin(pin):
         acct_max = getattr(settings, "LOGIN_MAX_ATTEMPTS_ACCOUNT", 5)
         orig_max = getattr(settings, "LOGIN_MAX_ATTEMPTS_ORIGIN", 12)
@@ -225,7 +237,7 @@ def auth_login(request):
                 f"Conta ou origem bloqueada temporariamente após tentativas excessivas ({lock_sec}s).",
             )
         return Response(
-            {"detail": "Nome ou PIN incorretos."},
+            {"detail": "Matrícula/nome ou PIN incorretos."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
 
@@ -393,3 +405,23 @@ def employee_detail(request, pk: int):
     if request.method == "DELETE":
         return employee_delete(request._request, pk)
     return employee_update(request._request, pk)
+
+
+@api_view(["POST"])
+@permission_classes([IsGestor])
+def employee_reset_pin(request, pk: int):
+    pin = str(request.data.get("pin", ""))
+    if not pin.isascii() or not pin.isdigit() or not 4 <= len(pin) <= 8 or len(set(pin))==1 or pin in {"1234","123456","12345678"}:
+        return Response({"detail": "PIN deve ter 4 a 8 números."}, status=status.HTTP_400_BAD_REQUEST)
+    with transaction.atomic():
+        emp = get_object_or_404(Employee.objects.select_for_update(), pk=pk)
+        if emp.role == Employee.Role.GESTOR or emp.id == request.user.id:
+            return Response({"detail":"PIN de gestor não pode ser redefinido por esta ação."},status=status.HTTP_403_FORBIDDEN)
+        if pin == str(emp.matricula):
+            return Response({"detail":"PIN não pode ser a matrícula."},status=status.HTTP_400_BAD_REQUEST)
+        emp.set_pin(pin)
+        emp.save(update_fields=["pin_hash", "updated_at"])
+        revoked = emp.sessions.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
+        reset_attempts(f"acct:{emp.id}")
+        record_audit(request.user, "EMPLOYEE_PIN_RESET", "Employee", emp.id, {"matricula": emp.matricula, "revoked_sessions": revoked})
+    return Response({"status": "pin_reset", "employee": EmployeeSerializer(emp).data, "revoked_sessions": revoked})

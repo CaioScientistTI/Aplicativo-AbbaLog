@@ -6,6 +6,7 @@ export type ApprovalStatus = "PENDENTE" | "APROVADO" | "BLOQUEADO";
 export interface EmployeeDto {
   id: number;
   name: string;
+  matricula: number | null;
   role: EmployeeRole;
   approval_status: ApprovalStatus;
   helper_photo_required: boolean;
