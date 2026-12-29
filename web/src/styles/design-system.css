@@ -1050,3 +1050,16 @@
 .rota-tabbar .a2-tab{border-radius:16px;margin:2px}
 .rota-tabbar .a2-tab--active{background:var(--abba-yellow);color:#06264d;box-shadow:0 8px 24px rgba(255,212,0,.24)}
 @media (prefers-reduced-motion:reduce){.rota-route path{animation:none}.rota-card,.rota-progress span{transition:none}}
+
+/* Rota Viva Pro — identidade unificada */
+body{font-variant-numeric:tabular-nums}.a2-metric-value,.abba-badge,.abba-state__eyebrow{font-family:var(--font-body);letter-spacing:-.01em}
+.abba-input{min-height:48px;font-size:16px}.abba-btn,.state-pill{min-height:44px}
+.rota-pro-hero{display:grid;grid-template-columns:1.4fr .8fr;gap:20px;align-items:end;padding:26px;border-radius:28px;background:radial-gradient(circle at 90% 0,rgba(59,166,232,.38),transparent 36%),linear-gradient(135deg,#0b2d57,#04172e);border:1px solid rgba(255,255,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.32)}
+.rota-pro-hero h1{margin:6px 0;font-size:clamp(28px,5vw,46px);line-height:1;letter-spacing:-.04em}.rota-pro-hero p{margin:0;color:rgba(255,255,255,.78)}
+.rota-pro-actions,.rota-quick{display:grid;gap:10px}.rota-pro-actions button,.rota-quick button{font-size:15px;min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.09);color:#fff;font-weight:800;cursor:pointer;text-align:left;padding:0 16px}
+.rota-pro-actions button:first-child,.rota-quick button:first-child{background:var(--abba-yellow);color:var(--abba-navy);border-color:var(--abba-yellow)}
+.rota-quick{grid-template-columns:1fr 1fr}.a2-card{border-radius:22px}.state-switch-bar{overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px}.state-pill{white-space:nowrap;border-radius:999px;padding:10px 14px}
+.s1-h1{letter-spacing:-.045em}.s1-service-card,.s1-quote-card{border-radius:24px;box-shadow:0 18px 44px rgba(6,38,77,.1)}
+@media(max-width:720px){.rota-pro-hero{grid-template-columns:1fr;padding:20px}.rota-quick{grid-template-columns:1fr}.abba-container{padding-left:16px;padding-right:16px}.a2-clock-grid{grid-template-columns:1fr 1fr}}
+
+@media(max-width:720px){.rota-pro-hero h1{font-size:28px}.rota-pro-actions{grid-template-columns:repeat(3,1fr)}.rota-pro-actions button{min-height:44px;padding:0 8px;font-size:13px}}
