@@ -49,17 +49,28 @@ export const SITE_CONFIG = {
   logisticsPhone: "(19) 99469-0053",
   salesPhone: "(19) 99481-3226",
   /**
-   * URL base sempre via variável de ambiente — nunca inventar domínio.
+   * URL base via variável de ambiente ou domínio automático da Vercel — nunca inventar domínio.
    */
   getSiteUrl(): string {
     const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-    if (!raw) return "http://localhost:3000";
-    return raw.replace(/\/+$/, "");
+    if (raw) return raw.replace(/\/+$/, "");
+    const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+    if (vercelProd) return `https://${vercelProd.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
+    const vercelUrl = process.env.VERCEL_URL?.trim();
+    if (vercelUrl) return `https://${vercelUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
+    return "http://localhost:3000";
   },
   getApiBaseUrl(): string {
     const raw = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
-    if (!raw) return "http://localhost:8000/api/v1";
-    return raw.replace(/\/+$/, "");
+    if (raw) return raw.replace(/\/+$/, "");
+    if (typeof window !== "undefined") {
+      const host = window.location.hostname;
+      if (host !== "localhost" && host !== "127.0.0.1") {
+        return "/api/v1";
+      }
+    }
+    if (process.env.VERCEL) return "/api/v1";
+    return "http://localhost:8000/api/v1";
   },
   /**
    * WhatsApp comercial via variável de ambiente (Briefing Fase 2).
