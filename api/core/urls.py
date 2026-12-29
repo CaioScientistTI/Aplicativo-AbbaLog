@@ -22,7 +22,7 @@ urlpatterns = [
     ),
     # Gestao de funcionarios, frota, tarifas, regioes e limites
     path("employees/", views.employees_list, name="employees-list"),
-    path("employees/<int:pk>/", views.employee_update, name="employee-update"),
+    path("employees/<int:pk>/", views.employee_detail, name="employee-update"),
     path("vehicles/", views.vehicles_collection, name="vehicles-collection"),
     path("vehicles/<int:pk>/", views.vehicle_detail, name="vehicle-detail"),
     path("tariffs/", views.tariffs_collection, name="tariffs-collection"),
@@ -44,5 +44,8 @@ urlpatterns = [
     path("alerts/", views.alerts_list, name="alerts-list"),
     path("alerts/<int:pk>/ack/", views.alert_acknowledge, name="alert-ack"),
     path("audit/", views.audit_list, name="audit-list"),
+    path("trips/<int:pk>/expenses/", views.trip_expenses, name="trip-expenses"),
+    path("trips/<int:pk>/events/", views.trip_events, name="trip-events"),
+    path("reports/route-intelligence/", views.route_intelligence, name="route-intelligence"),
     path("reports/costs/", views.reports_costs, name="reports-costs"),
 ]

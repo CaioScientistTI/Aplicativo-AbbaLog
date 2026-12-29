@@ -6,6 +6,7 @@ from .accounts import (
     auth_register,
     auth_sessions_list,
     auth_sessions_revoke_all,
+    employee_detail,
     employee_update,
     employees_list,
 )
@@ -19,6 +20,7 @@ from .fleet import (
     vehicles_collection,
 )
 from .health import health
+from .route_intelligence import route_intelligence, trip_events, trip_expenses
 from .reports import alert_acknowledge, alerts_list, audit_list, reports_costs
 from .trips import (
     trip_add_gps,
@@ -40,6 +42,7 @@ __all__ = [
     "auth_register",
     "auth_sessions_list",
     "auth_sessions_revoke_all",
+    "employee_detail",
     "employee_update",
     "employees_list",
     "health",
@@ -50,6 +53,9 @@ __all__ = [
     "region_detail",
     "regions_collection",
     "reports_costs",
+    "route_intelligence",
+    "trip_events",
+    "trip_expenses",
     "tariffs_collection",
     "trip_add_gps",
     "trip_add_photo",

@@ -347,6 +347,32 @@ class TripGpsPoint(models.Model):
         ordering = ["recorded_at"]
 
 
+class TripEvent(models.Model):
+    class Kind(models.TextChoices):
+        SAIDA="SAIDA","Saída"; CHECKPOINT="CHECKPOINT","Checkpoint"; CIDADE="CIDADE","Cidade"; CHEGADA="CHEGADA","Chegada"; OCORRENCIA="OCORRENCIA","Ocorrência"
+    trip=models.ForeignKey(Trip,on_delete=models.CASCADE,related_name="events")
+    kind=models.CharField(max_length=20,choices=Kind.choices)
+    city=models.CharField(max_length=120,blank=True,default="")
+    note=models.CharField(max_length=280,blank=True,default="")
+    occurred_at=models.DateTimeField(default=timezone.now)
+    lat=models.FloatField(null=True,blank=True); lng=models.FloatField(null=True,blank=True)
+    class Meta: ordering=["occurred_at"]
+
+class TripExpense(models.Model):
+    class Category(models.TextChoices):
+        PEDAGIO="PEDAGIO","Pedágio"; COMBUSTIVEL="COMBUSTIVEL","Combustível"; ALIMENTACAO="ALIMENTACAO","Alimentação"; MANUTENCAO="MANUTENCAO","Manutenção"; OUTRO="OUTRO","Outro"
+    class Direction(models.TextChoices):
+        IDA="IDA","Ida"; VOLTA="VOLTA","Volta"; NAO_INFORMADO="NAO_INFORMADO","Não informado"
+    trip=models.ForeignKey(Trip,on_delete=models.CASCADE,related_name="expenses")
+    category=models.CharField(max_length=20,choices=Category.choices)
+    direction=models.CharField(max_length=20,choices=Direction.choices,default=Direction.NAO_INFORMADO)
+    city=models.CharField(max_length=120,blank=True,default="")
+    description=models.CharField(max_length=200,blank=True,default="")
+    amount=models.DecimalField(max_digits=12,decimal_places=2)
+    occurred_at=models.DateTimeField(default=timezone.now)
+    created_by=models.ForeignKey(Employee,on_delete=models.SET_NULL,null=True,blank=True,related_name="trip_expenses")
+    class Meta: ordering=["occurred_at"]
+
 class TripPhoto(models.Model):
     class Kind(models.TextChoices):
         SELFIE_INICIO = "SELFIE_INICIO", "Selfie início"
