@@ -60,6 +60,9 @@ export function GestorDashboard() {
 
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
   const [lossReasons, setLossReasons] = useState<Record<number, string>>({});
+  const [adjustTripId, setAdjustTripId] = useState<number | null>(null);
+  const [adjustDistanceKm, setAdjustDistanceKm] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
 
   // Formulários de cadastro ([PREENCHER] configuráveis pelo gestor)
   const [newPlate, setNewPlate] = useState("");
@@ -228,6 +231,55 @@ export function GestorDashboard() {
       await loadAll(token);
     } catch (err) {
       setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao confirmar alerta." });
+    }
+  }
+
+  async function handleAdjustTripDistance(ev: React.FormEvent, tripId: number) {
+    ev.preventDefault();
+    setFeedback(null);
+    try {
+      const updated = await apiRequest<TripDto>(`/trips/${tripId}/adjust-distance/`, {
+        method: "POST",
+        body: {
+          distance_km: adjustDistanceKm,
+          reason: adjustReason,
+        },
+        token,
+      });
+      setAdjustTripId(null);
+      setAdjustDistanceKm("");
+      setAdjustReason("");
+      setFeedback({
+        kind: "ok",
+        text: `Distância da viagem #${updated.id} ajustada para ${updated.distance_km} km (parâmetros históricos preservados e auditados).`,
+      });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Erro ao ajustar distância da viagem.",
+      });
+    }
+  }
+
+  async function handleRevokeEmployeeSessions(empId: number, empName: string) {
+    setFeedback(null);
+    try {
+      const res = await apiRequest<{ revoked_count: number }>("/auth/sessions/revoke-all/", {
+        method: "POST",
+        body: { employee_id: empId },
+        token,
+      });
+      setFeedback({
+        kind: "ok",
+        text: `${res.revoked_count} sessão(ões) ativa(s) de ${empName} revogada(s) e auditada(s).`,
+      });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Erro ao revogar sessões.",
+      });
     }
   }
 
@@ -625,19 +677,79 @@ export function GestorDashboard() {
                       </div>
                       <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)" }}>
                         {t.customer_name || "Cliente n/i"} → {t.destination_label || "Destino n/i"} ·{" "}
-                        {t.distance_km} km ·{" "}
+                        {t.distance_km} km ({t.distance_source}) ·{" "}
                         <strong style={{ color: "var(--abba-yellow)" }}>
                           {t.calculated_cost ? `R$ ${t.calculated_cost}` : "Sem tarifa"}
                         </strong>
                       </div>
+                      <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.58)" }}>
+                        GPS filtrado: {t.gps_distance_km} km · Snapshot histórico:{" "}
+                        {t.applied_cost_per_km ? `R$ ${t.applied_cost_per_km}/km` : "—"} × fator{" "}
+                        {t.applied_region_factor}
+                        {t.distance_adjustment_reason
+                          ? ` · Ajuste: ${t.distance_adjustment_reason}`
+                          : ""}
+                      </div>
                     </div>
-                    <Button
-                      variant="a2-ghost"
-                      style={{ padding: "7px 12px", fontSize: "12px" }}
-                      onClick={() => setSelectedTripId(t.id)}
-                    >
-                      Ver trilha ({t.gps_points.length} pts)
-                    </Button>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <Button
+                        variant="a2-ghost"
+                        style={{ padding: "7px 12px", fontSize: "12px" }}
+                        onClick={() => setSelectedTripId(t.id)}
+                      >
+                        Ver trilha ({t.gps_points.length} pts)
+                      </Button>
+                      <Button
+                        variant="a2-ghost"
+                        style={{ padding: "7px 12px", fontSize: "12px" }}
+                        onClick={() => {
+                          if (adjustTripId === t.id) {
+                            setAdjustTripId(null);
+                          } else {
+                            setAdjustTripId(t.id);
+                            setAdjustDistanceKm(t.distance_km);
+                            setAdjustReason(t.distance_adjustment_reason || "");
+                          }
+                        }}
+                      >
+                        Ajustar km
+                      </Button>
+                    </div>
+                    {adjustTripId === t.id ? (
+                      <form
+                        onSubmit={(ev) => void handleAdjustTripDistance(ev, t.id)}
+                        style={{
+                          width: "100%",
+                          display: "grid",
+                          gridTemplateColumns: "minmax(120px, 160px) 1fr auto",
+                          gap: "8px",
+                          paddingTop: "8px",
+                          borderTop: "1px solid var(--abba-navy-border)",
+                        }}
+                      >
+                        <input
+                          className="abba-input"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          required
+                          placeholder="Nova dist. (km)"
+                          value={adjustDistanceKm}
+                          onChange={(e) => setAdjustDistanceKm(e.target.value)}
+                        />
+                        <input
+                          className="abba-input"
+                          required
+                          minLength={5}
+                          placeholder="Justificativa obrigatória do ajuste (auditado)"
+                          value={adjustReason}
+                          onChange={(e) => setAdjustReason(e.target.value)}
+                        />
+                        <Button type="submit" variant="a2-primary" style={{ padding: "8px 14px", fontSize: "12px" }}>
+                          Salvar ajuste
+                        </Button>
+                      </form>
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -747,6 +859,15 @@ export function GestorDashboard() {
                       }
                     >
                       Aprovar
+                    </Button>
+                  ) : null}
+                  {emp.approval_status === "APROVADO" ? (
+                    <Button
+                      variant="a2-ghost"
+                      style={{ padding: "7px 12px", fontSize: "12px" }}
+                      onClick={() => void handleRevokeEmployeeSessions(emp.id, emp.name)}
+                    >
+                      Revogar sessões
                     </Button>
                   ) : null}
                   {emp.approval_status !== "BLOQUEADO" && emp.id !== session.employee.id ? (

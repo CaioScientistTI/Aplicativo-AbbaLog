@@ -4,12 +4,15 @@ from . import views
 
 urlpatterns = [
     path("health/", views.health, name="health"),
-    # Autenticacao PIN com hash e sessao expiravel
+    # Autenticacao PIN com hash, rate limiting, sessoes e provisionamento protegido
     path("auth/register/", views.auth_register, name="auth-register"),
+    path("auth/bootstrap-gestor/", views.auth_bootstrap_gestor, name="auth-bootstrap-gestor"),
     path("auth/login/", views.auth_login, name="auth-login"),
     path("auth/me/", views.auth_me, name="auth-me"),
     path("auth/logout/", views.auth_logout, name="auth-logout"),
-    # Leads (POST publico do site; GET/PATCH restritos ao Gestor)
+    path("auth/sessions/", views.auth_sessions_list, name="auth-sessions-list"),
+    path("auth/sessions/revoke-all/", views.auth_sessions_revoke_all, name="auth-sessions-revoke-all"),
+    # Leads (POST publico com anti-spam; GET/PATCH restritos ao Gestor)
     path("leads/", views.leads_collection, name="leads-collection"),
     path("leads/<int:pk>/", views.lead_detail, name="lead-detail"),
     path(
@@ -24,12 +27,19 @@ urlpatterns = [
     path("vehicles/<int:pk>/", views.vehicle_detail, name="vehicle-detail"),
     path("tariffs/", views.tariffs_collection, name="tariffs-collection"),
     path("regions/", views.regions_collection, name="regions-collection"),
+    path("regions/<int:pk>/", views.region_detail, name="region-detail"),
     path("settings/", views.operational_settings_view, name="operational-settings"),
-    # Operacao: jornadas, GPS, fotos e encerramento
+    # Operacao: jornadas, GPS, fotos privadas, encerramento idempotente e ajuste auditado
     path("trips/", views.trips_collection, name="trips-collection"),
     path("trips/<int:pk>/gps/", views.trip_add_gps, name="trip-add-gps"),
     path("trips/<int:pk>/photos/", views.trip_add_photo, name="trip-add-photo"),
+    path(
+        "trips/<int:pk>/photos/<int:photo_id>/content/",
+        views.trip_photo_content,
+        name="trip-photo-content",
+    ),
     path("trips/<int:pk>/stop/", views.trip_stop, name="trip-stop"),
+    path("trips/<int:pk>/adjust-distance/", views.trip_adjust_distance, name="trip-adjust-distance"),
     # Alertas, auditoria e relatorios CSV/PDF
     path("alerts/", views.alerts_list, name="alerts-list"),
     path("alerts/<int:pk>/ack/", views.alert_acknowledge, name="alert-ack"),

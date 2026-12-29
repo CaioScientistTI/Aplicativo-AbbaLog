@@ -6,25 +6,51 @@ import { BrandLogo } from "@/components/design-system/BrandLogo";
 import { Button } from "@/components/design-system/Button";
 import { StateCard } from "@/components/design-system/StateCard";
 import {
+  ApiError,
   apiRequest,
   getStoredSession,
   saveStoredSession,
   type EmployeeDto,
   type EmployeeRole,
+  type HealthDto,
   type OperationRegionDto,
   type StoredSession,
   type TripDto,
   type VehicleDto,
 } from "@/lib/app-api";
 import {
+  clearSyncedOfflineActions,
   compressImageFileToDataUrl,
   enqueueOfflineAction,
   flushOfflineQueue,
-  getOfflineQueue,
+  generateSyncId,
+  getOfflineQueueSnapshot,
+  retryFailedOfflineActions,
+  saveActiveOfflineTrip,
+  type OfflineQueueSnapshot,
+  type PersistedOfflineTrip,
 } from "@/lib/offline-queue";
 import { PwaInstallCard } from "./PwaInstallCard";
 
 type AppTab = "inicio" | "jornada" | "viagem";
+type AuthMode = "login" | "register" | "bootstrap";
+
+interface GpsTelemetryState {
+  status: "idle" | "active" | "unavailable";
+  accuracyM: number | null;
+  lastCapturedIso: string | null;
+}
+
+const EMPTY_SNAPSHOT: OfflineQueueSnapshot = {
+  items: [],
+  tripLinks: {},
+  activeOfflineTrip: null,
+  savedLocallyCount: 0,
+  pendingCount: 0,
+  syncingCount: 0,
+  failedCount: 0,
+  syncedRecentCount: 0,
+};
 
 function formatElapsed(startedIso: string, nowMs: number): string {
   if (!nowMs) return "00:00";
@@ -40,13 +66,22 @@ function formatClock(nowMs: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function formatIsoTime(iso: string | null): string {
+  if (!iso) return "--:--";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "--:--";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+}
+
 export function EmployeeAppShell() {
   const [session, setSession] = useState<StoredSession | null>(null);
-  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
-  const [role, setRole] = useState<EmployeeRole>("MOTORISTA");
+  const [bootstrapCode, setBootstrapCode] = useState("");
+  const [role, setRole] = useState<Exclude<EmployeeRole, "GESTOR">>("MOTORISTA");
   const [hasGestor, setHasGestor] = useState<boolean | null>(null);
+  const [bootstrapConfigured, setBootstrapConfigured] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
@@ -57,8 +92,13 @@ export function EmployeeAppShell() {
   const [trips, setTrips] = useState<TripDto[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [online, setOnline] = useState(true);
-  const [queueCount, setQueueCount] = useState(0);
+  const [queueSnapshot, setQueueSnapshot] = useState<OfflineQueueSnapshot>(EMPTY_SNAPSHOT);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [gpsTelemetry, setGpsTelemetry] = useState<GpsTelemetryState>({
+    status: "idle",
+    accuracyM: null,
+    lastCapturedIso: null,
+  });
 
   // Campos de jornada (Motorista / Ajudante / Escritório)
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("");
@@ -73,15 +113,19 @@ export function EmployeeAppShell() {
   const [actionLoading, setActionLoading] = useState(false);
   const [opBanner, setOpBanner] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
-  const [offlineActiveTrip, setOfflineActiveTrip] = useState<{
-    localRef: string;
-    startedAt: string;
-    vehicleLabel: string;
-    customerName: string;
-    destinationLabel: string;
-  } | null>(null);
+  const [offlineActiveTrip, setOfflineActiveTrip] = useState<PersistedOfflineTrip | null>(null);
 
   const watchIdRef = useRef<number | null>(null);
+
+  const refreshQueueSnapshot = useCallback(async () => {
+    try {
+      const snap = await getOfflineQueueSnapshot();
+      setQueueSnapshot(snap);
+      setOfflineActiveTrip(snap.activeOfflineTrip);
+    } catch {
+      // Mantem ultimo snapshot valido
+    }
+  }, []);
 
   const refreshOperationalData = useCallback(async (token: string) => {
     setLoadingData(true);
@@ -103,55 +147,84 @@ export function EmployeeAppShell() {
 
   const syncOfflineNow = useCallback(async () => {
     const activeToken = getStoredSession()?.token;
-    if (!activeToken || !navigator.onLine) return;
-    const res = await flushOfflineQueue();
-    setQueueCount(res.remaining);
-    if (res.synced > 0) {
-      setOfflineActiveTrip(null);
-      setSyncMessage(`${res.synced} registro(s) sincronizado(s) com o servidor.`);
-      await refreshOperationalData(activeToken);
-    } else if (res.lastError) {
-      setSyncMessage(`Pendência na fila: ${res.lastError}`);
+    if (!activeToken || !navigator.onLine) {
+      await refreshQueueSnapshot();
+      return;
     }
-  }, [refreshOperationalData]);
+    const res = await flushOfflineQueue();
+    await refreshQueueSnapshot();
+    if (res.synced > 0 && res.remaining === 0) {
+      setSyncMessage(`Sincronizado no servidor: ${res.synced} registro(s) confirmados.`);
+      await refreshOperationalData(activeToken);
+    } else if (res.synced > 0 && res.remaining > 0) {
+      setSyncMessage(
+        `${res.synced} sincronizado(s); ainda restam ${res.remaining} aguardando envio${
+          res.lastError ? ` (${res.lastError})` : ""
+        }.`
+      );
+      await refreshOperationalData(activeToken);
+    } else if (res.failed > 0 && res.lastError) {
+      setSyncMessage(`Falha na sincronização: ${res.lastError}`);
+    } else if (res.lastError) {
+      setSyncMessage(`Aguardando envio: ${res.lastError}`);
+    }
+  }, [refreshOperationalData, refreshQueueSnapshot]);
 
   useEffect(() => {
     const saved = getStoredSession();
     queueMicrotask(() => {
       setNowMs(Date.now());
       setOnline(navigator.onLine);
-      setQueueCount(getOfflineQueue().length);
+      void refreshQueueSnapshot();
       if (saved) {
         setSession(saved);
         if (saved.employee.lgpd_gps_consent_at) {
           setGpsConsent(true);
         }
-        refreshOperationalData(saved.token);
+        void refreshOperationalData(saved.token);
+        if (navigator.onLine) {
+          void syncOfflineNow();
+        }
       }
     });
 
-    apiRequest<{ has_gestor?: boolean }>("/health/", { token: null })
-      .then((h) => setHasGestor(Boolean(h.has_gestor)))
-      .catch(() => setHasGestor(null));
+    apiRequest<HealthDto>("/health/", { token: null })
+      .then((h) => {
+        setHasGestor(Boolean(h.has_gestor));
+        setBootstrapConfigured(Boolean(h.gestor_bootstrap_configured));
+      })
+      .catch(() => {
+        setHasGestor(null);
+        setBootstrapConfigured(false);
+      });
 
     const timer = window.setInterval(() => setNowMs(Date.now()), 15000);
     const onOnline = () => {
       setOnline(true);
-      syncOfflineNow();
+      void syncOfflineNow();
     };
     const onOffline = () => setOnline(false);
-    const onQueue = () => setQueueCount(getOfflineQueue().length);
+    const onQueue = () => {
+      void refreshQueueSnapshot();
+    };
+    const onSessionExpired = () => {
+      setSession(null);
+      setTrips([]);
+      setAuthError("Sua sessão expirou ou foi revogada. Entre novamente com seu PIN.");
+    };
 
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     window.addEventListener("abbalog:queue-updated", onQueue);
+    window.addEventListener("abbalog:session-expired", onSessionExpired);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("abbalog:queue-updated", onQueue);
+      window.removeEventListener("abbalog:session-expired", onSessionExpired);
     };
-  }, [refreshOperationalData, syncOfflineNow]);
+  }, [refreshOperationalData, refreshQueueSnapshot, syncOfflineNow]);
 
   const activeServerTrip =
     trips.find((t) => t.status === "EM_ANDAMENTO") || null;
@@ -177,10 +250,19 @@ export function EmployeeAppShell() {
     watchIdRef.current = navigator.geolocation.watchPosition(
       async (pos) => {
         const now = Date.now();
+        const capturedIso = new Date(pos.timestamp || now).toISOString();
+        setGpsTelemetry({
+          status: "active",
+          accuracyM: Math.round(pos.coords.accuracy),
+          lastCapturedIso: capturedIso,
+        });
+
         if (now - lastSent < 30000) return;
         lastSent = now;
+        const syncId = generateSyncId("gps");
         const pointPayload = {
-          recorded_at: new Date(pos.timestamp || now).toISOString(),
+          client_sync_id: syncId,
+          recorded_at: capturedIso,
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
           accuracy_m: pos.coords.accuracy,
@@ -196,23 +278,25 @@ export function EmployeeAppShell() {
               token: session.token,
             });
           } catch {
-            enqueueOfflineAction({
+            await enqueueOfflineAction({
+              id: syncId,
               kind: "GPS_POINT",
               serverTripId: activeServerTrip.id,
               payload: pointPayload,
             });
           }
         } else {
-          enqueueOfflineAction({
+          await enqueueOfflineAction({
+            id: syncId,
             kind: "GPS_POINT",
-            serverTripId: activeServerTrip?.id,
+            serverTripId: activeServerTrip?.id ?? offlineActiveTrip?.serverTripId,
             localTripRef: offlineActiveTrip?.localRef,
             payload: pointPayload,
           });
         }
       },
       () => {
-        // Sem sinal GPS não bloqueia o motorista (Briefing p. 10)
+        setGpsTelemetry((prev) => ({ ...prev, status: "unavailable" }));
       },
       { enableHighAccuracy: true, maximumAge: 15000, timeout: 10000 }
     );
@@ -235,26 +319,39 @@ export function EmployeeAppShell() {
         const res = await apiRequest<{
           employee: EmployeeDto;
           message: string;
-          token?: string;
-          expires_at?: string;
         }>("/auth/register/", {
           method: "POST",
           body: { name, role, pin },
           token: null,
         });
-        if (res.token && res.expires_at) {
-          const newSession: StoredSession = {
-            token: res.token,
-            expiresAt: res.expires_at,
-            employee: res.employee,
-          };
-          saveStoredSession(newSession);
-          setSession(newSession);
-          await refreshOperationalData(res.token);
-        } else {
-          setAuthInfo(res.message);
-          setAuthMode("login");
-        }
+        setAuthInfo(res.message);
+        setAuthMode("login");
+      } else if (authMode === "bootstrap") {
+        const res = await apiRequest<{
+          employee: EmployeeDto;
+          message: string;
+          token: string;
+          expires_at: string;
+        }>("/auth/bootstrap-gestor/", {
+          method: "POST",
+          body: {
+            name,
+            pin,
+            bootstrap_code: bootstrapCode,
+            device_info: navigator.userAgent.slice(0, 180),
+          },
+          token: null,
+        });
+        const newSession: StoredSession = {
+          token: res.token,
+          expiresAt: res.expires_at,
+          employee: res.employee,
+        };
+        saveStoredSession(newSession);
+        setSession(newSession);
+        setHasGestor(true);
+        setBootstrapCode("");
+        await refreshOperationalData(res.token);
       } else {
         const res = await apiRequest<{
           token: string;
@@ -274,18 +371,31 @@ export function EmployeeAppShell() {
         setSession(newSession);
         if (res.employee.lgpd_gps_consent_at) setGpsConsent(true);
         await refreshOperationalData(res.token);
+        if (navigator.onLine) {
+          await syncOfflineNow();
+        }
       }
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : "Erro ao autenticar.");
+      if (err instanceof ApiError && err.status === 429 && err.retryAfterSeconds) {
+        setAuthError(
+          `Muitas tentativas falhas. Bloqueio temporário por ${err.retryAfterSeconds}s.`
+        );
+      } else {
+        setAuthError(err instanceof Error ? err.message : "Erro ao autenticar.");
+      }
     } finally {
       setAuthLoading(false);
     }
   }
 
-  async function handleLogout() {
+  async function handleLogout(revokeAll = false) {
     if (session) {
       try {
-        await apiRequest("/auth/logout/", { method: "POST", token: session.token });
+        await apiRequest(revokeAll ? "/auth/sessions/revoke-all/" : "/auth/logout/", {
+          method: "POST",
+          body: revokeAll ? {} : undefined,
+          token: session.token,
+        });
       } catch {
         // Ignora erro offline
       }
@@ -294,6 +404,9 @@ export function EmployeeAppShell() {
     setSession(null);
     setTrips([]);
     setPin("");
+    if (revokeAll) {
+      setAuthInfo("Todas as suas sessões ativas foram revogadas em todos os dispositivos.");
+    }
   }
 
   async function getCurrentCoords(): Promise<{
@@ -302,17 +415,28 @@ export function EmployeeAppShell() {
     accuracy_m: number;
   } | null> {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGpsTelemetry((prev) => ({ ...prev, status: "unavailable" }));
       return null;
     }
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
-        (pos) =>
-          resolve({
+        (pos) => {
+          const coords = {
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
             accuracy_m: pos.coords.accuracy,
-          }),
-        () => resolve(null),
+          };
+          setGpsTelemetry({
+            status: "active",
+            accuracyM: Math.round(pos.coords.accuracy),
+            lastCapturedIso: new Date(pos.timestamp || Date.now()).toISOString(),
+          });
+          resolve(coords);
+        },
+        () => {
+          setGpsTelemetry((prev) => ({ ...prev, status: "unavailable" }));
+          resolve(null);
+        },
         { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
       );
     });
@@ -324,9 +448,9 @@ export function EmployeeAppShell() {
     try {
       const dataUrl = await compressImageFileToDataUrl(file);
       setSelfieDataUrl(dataUrl);
-      setOpBanner({ kind: "ok", text: "Selfie pronta para o registro da jornada." });
+      setOpBanner({ kind: "ok", text: "Selfie redimensionada e pronta para envio." });
     } catch {
-      setOpBanner({ kind: "err", text: "Não foi possível processar a imagem." });
+      setOpBanner({ kind: "err", text: "Não foi possível processar a imagem. Tente outra foto." });
     }
   }
 
@@ -353,8 +477,10 @@ export function EmployeeAppShell() {
     setActionLoading(true);
     const coords = isDriver ? await getCurrentCoords() : null;
     const startedAt = new Date().toISOString();
+    const startSyncId = generateSyncId("start");
 
     const body: Record<string, unknown> = {
+      client_sync_id: startSyncId,
       vehicle: selectedVehicleId ? Number(selectedVehicleId) : null,
       region: selectedRegionId ? Number(selectedRegionId) : null,
       customer_name: customerName.trim(),
@@ -369,7 +495,7 @@ export function EmployeeAppShell() {
     };
 
     try {
-      if (!navigator.onLine) throw new Error("OFFLINE");
+      if (!navigator.onLine) throw new ApiError("Sem sinal", 0, { isNetworkError: true });
       await apiRequest<TripDto>("/trips/", {
         method: "POST",
         body,
@@ -379,25 +505,37 @@ export function EmployeeAppShell() {
       setOpBanner({
         kind: coords ? "ok" : "warn",
         text: coords
-          ? "Jornada iniciada e sincronizada com GPS."
-          : "Jornada iniciada sem GPS (gestor avisado sem bloquear você).",
+          ? "Sincronizado no servidor: jornada iniciada com GPS."
+          : "Sincronizado no servidor: jornada iniciada sem GPS (gestor avisado sem bloquear você).",
       });
       await refreshOperationalData(session.token);
-    } catch {
+    } catch (err) {
+      // Erros de validacao/negocio (400/403/409) nao devem ir para fila offline — exibe erro real!
+      if (err instanceof ApiError && !err.isNetworkError && err.status >= 400 && err.status < 500) {
+        setOpBanner({ kind: "err", text: err.message });
+        return;
+      }
       const localRef = `local-trip-${Date.now()}`;
-      enqueueOfflineAction({ kind: "START_TRIP", localTripRef: localRef, payload: body });
+      await enqueueOfflineAction({
+        id: startSyncId,
+        kind: "START_TRIP",
+        localTripRef: localRef,
+        payload: body,
+      });
       const chosenVehicle = vehicles.find((v) => String(v.id) === selectedVehicleId);
-      setOfflineActiveTrip({
+      const persisted: PersistedOfflineTrip = {
         localRef,
         startedAt,
         vehicleLabel: chosenVehicle ? chosenVehicle.plate : session.employee.role,
         customerName: customerName.trim(),
         destinationLabel: destinationLabel.trim(),
-      });
+      };
+      await saveActiveOfflineTrip(persisted);
+      setOfflineActiveTrip(persisted);
       setSelfieDataUrl(null);
       setOpBanner({
         kind: "warn",
-        text: "Sem sinal: jornada salva na fila offline e será sincronizada automaticamente.",
+        text: "Salvo localmente no aparelho (IndexedDB): aguardando envio automático ao servidor quando o sinal voltar.",
       });
     } finally {
       setActionLoading(false);
@@ -411,7 +549,9 @@ export function EmployeeAppShell() {
 
     const isDriver = session.employee.role === "MOTORISTA";
     const coords = isDriver ? await getCurrentCoords() : null;
+    const stopSyncId = generateSyncId("stop");
     const stopBody: Record<string, unknown> = {
+      client_sync_id: stopSyncId,
       ended_at: new Date().toISOString(),
       end_lat: coords?.lat ?? null,
       end_lng: coords?.lng ?? null,
@@ -422,39 +562,49 @@ export function EmployeeAppShell() {
     };
 
     try {
-      if (activeServerTrip && navigator.onLine) {
-        const stopped = await apiRequest<TripDto>(`/trips/${activeServerTrip.id}/stop/`, {
+      const targetServerId = activeServerTrip?.id ?? offlineActiveTrip?.serverTripId;
+      if (targetServerId && navigator.onLine) {
+        const stopped = await apiRequest<TripDto>(`/trips/${targetServerId}/stop/`, {
           method: "POST",
           body: stopBody,
           token: session.token,
         });
+        await saveActiveOfflineTrip(null);
+        setOfflineActiveTrip(null);
         setSelfieDataUrl(null);
         setOccurrenceNote("");
         setManualDistance("");
         setOpBanner({
           kind: "ok",
-          text: `Jornada encerrada! Distância: ${stopped.distance_km} km${
+          text: `Sincronizado no servidor: jornada encerrada! Distância: ${stopped.distance_km} km${
             stopped.calculated_cost ? ` · Custo: R$ ${stopped.calculated_cost}` : ""
           }.`,
         });
         await refreshOperationalData(session.token);
         setTab("viagem");
       } else {
-        throw new Error("OFFLINE");
+        throw new ApiError("Sem sinal", 0, { isNetworkError: true });
       }
-    } catch {
-      enqueueOfflineAction({
+    } catch (err) {
+      if (err instanceof ApiError && !err.isNetworkError && err.status >= 400 && err.status < 500) {
+        setOpBanner({ kind: "err", text: err.message });
+        return;
+      }
+      await enqueueOfflineAction({
+        id: stopSyncId,
         kind: "STOP_TRIP",
-        serverTripId: activeServerTrip?.id,
+        serverTripId: activeServerTrip?.id ?? offlineActiveTrip?.serverTripId,
         localTripRef: offlineActiveTrip?.localRef,
         payload: stopBody,
       });
+      await saveActiveOfflineTrip(null);
       setOfflineActiveTrip(null);
       setSelfieDataUrl(null);
       setOccurrenceNote("");
+      setManualDistance("");
       setOpBanner({
         kind: "warn",
-        text: "Encerramento salvo na fila offline. Assim que o sinal voltar, será enviado automaticamente.",
+        text: "Salvo localmente no aparelho: encerramento aguardando envio ao servidor (com idempotência garantida).",
       });
     } finally {
       setActionLoading(false);
@@ -471,34 +621,45 @@ export function EmployeeAppShell() {
       });
       return;
     }
+    const syncId = generateSyncId("gps");
     const payload = {
+      client_sync_id: syncId,
       recorded_at: new Date().toISOString(),
       lat: coords.lat,
       lng: coords.lng,
       accuracy_m: coords.accuracy_m,
     };
     try {
-      if (activeServerTrip && navigator.onLine) {
+      const targetServerId = activeServerTrip?.id ?? offlineActiveTrip?.serverTripId;
+      if (targetServerId && navigator.onLine) {
         const res = await apiRequest<{ distance_km: string; calculated_cost: string | null }>(
-          `/trips/${activeServerTrip.id}/gps/`,
+          `/trips/${targetServerId}/gps/`,
           { method: "POST", body: payload, token: session.token }
         );
         setOpBanner({
           kind: "ok",
-          text: `Ponto GPS gravado (${res.distance_km} km acumulados).`,
+          text: `Sincronizado no servidor: ponto GPS gravado (±${Math.round(coords.accuracy_m)}m · ${res.distance_km} km).`,
         });
         await refreshOperationalData(session.token);
       } else {
-        throw new Error("OFFLINE");
+        throw new ApiError("Sem sinal", 0, { isNetworkError: true });
       }
-    } catch {
-      enqueueOfflineAction({
+    } catch (err) {
+      if (err instanceof ApiError && !err.isNetworkError && err.status >= 400 && err.status < 500) {
+        setOpBanner({ kind: "err", text: err.message });
+        return;
+      }
+      await enqueueOfflineAction({
+        id: syncId,
         kind: "GPS_POINT",
-        serverTripId: activeServerTrip?.id,
+        serverTripId: activeServerTrip?.id ?? offlineActiveTrip?.serverTripId,
         localTripRef: offlineActiveTrip?.localRef,
         payload,
       });
-      setOpBanner({ kind: "warn", text: "Ponto GPS salvo na fila offline." });
+      setOpBanner({
+        kind: "warn",
+        text: "Salvo localmente no aparelho: ponto GPS aguardando envio ao servidor.",
+      });
     }
   }
 
@@ -543,7 +704,7 @@ export function EmployeeAppShell() {
           </div>
 
           <div className="a2-card" style={{ padding: "20px", display: "grid", gap: "16px" }}>
-            <div className="state-switch-bar">
+            <div className="state-switch-bar" style={{ flexWrap: "wrap" }}>
               <button
                 type="button"
                 className={`state-pill state-pill--dark ${authMode === "login" ? "state-pill--active" : ""}`}
@@ -564,6 +725,18 @@ export function EmployeeAppShell() {
               >
                 Primeiro acesso (Criar PIN)
               </button>
+              {hasGestor === false ? (
+                <button
+                  type="button"
+                  className={`state-pill state-pill--dark ${authMode === "bootstrap" ? "state-pill--active" : ""}`}
+                  onClick={() => {
+                    setAuthMode("bootstrap");
+                    setAuthError(null);
+                  }}
+                >
+                  Ativar Gestor inicial
+                </button>
+              ) : null}
             </div>
 
             <form onSubmit={handleAuthSubmit} style={{ display: "grid", gap: "14px" }}>
@@ -590,15 +763,37 @@ export function EmployeeAppShell() {
                     id="app-role"
                     className="abba-input"
                     value={role}
-                    onChange={(e) => setRole(e.target.value as EmployeeRole)}
+                    onChange={(e) =>
+                      setRole(e.target.value as Exclude<EmployeeRole, "GESTOR">)
+                    }
                   >
                     <option value="MOTORISTA">Motorista</option>
                     <option value="AJUDANTE">Ajudante</option>
                     <option value="ESCRITORIO">Escritório</option>
-                    <option value="GESTOR">
-                      Gestor {hasGestor === false ? "(primeiro setup)" : "(requer aprovação)"}
-                    </option>
                   </select>
+                </div>
+              ) : null}
+
+              {authMode === "bootstrap" ? (
+                <div className="abba-field">
+                  <label htmlFor="app-bootstrap-code" className="a2-metric-label">
+                    Código secreto de ativação (GESTOR_BOOTSTRAP_CODE)
+                  </label>
+                  <input
+                    id="app-bootstrap-code"
+                    type="password"
+                    required
+                    className="abba-input"
+                    value={bootstrapCode}
+                    onChange={(e) => setBootstrapCode(e.target.value)}
+                    placeholder="Código de uso único configurado no servidor"
+                  />
+                  {!bootstrapConfigured ? (
+                    <span style={{ fontSize: "11px", color: "var(--abba-yellow)" }}>
+                      Configure GESTOR_BOOTSTRAP_CODE na Vercel ou use o comando CLI{" "}
+                      <code>manage.py bootstrap_gestor</code>.
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -633,19 +828,23 @@ export function EmployeeAppShell() {
                   style={{ borderColor: "var(--abba-yellow)" }}
                   role="status"
                 >
-                  <span className="abba-state__eyebrow">Aguardando aprovação</span>
+                  <span className="abba-state__eyebrow">Status do acesso</span>
                   <p className="abba-state__desc">{authInfo}</p>
                 </div>
               ) : null}
 
               <Button type="submit" variant="a2-primary" fullWidth loading={authLoading} arrow>
-                {authMode === "register" ? "Enviar cadastro" : "Entrar no aplicativo"}
+                {authMode === "register"
+                  ? "Enviar cadastro operacional"
+                  : authMode === "bootstrap"
+                    ? "Provisionar Gestor inicial"
+                    : "Entrar no aplicativo"}
               </Button>
             </form>
 
             <p style={{ margin: 0, fontSize: "11px", color: "rgba(255,255,255,0.65)", lineHeight: 1.5 }}>
-              PIN armazenado com hash criptográfico no servidor. Novos acessos
-              só entram em operação após aprovação do gestor.
+              PIN com hash criptográfico e proteção contra tentativas excessivas.
+              Cadastros públicos nunca concedem perfil Gestor e exigem aprovação manual.
             </p>
           </div>
 
@@ -663,6 +862,11 @@ export function EmployeeAppShell() {
   const currentStartIso = activeServerTrip?.started_at || offlineActiveTrip?.startedAt;
   const latestTrip = activeServerTrip || trips[0] || null;
   const needPhoto = isDriver || emp.helper_photo_required;
+  const unsyncedCount =
+    queueSnapshot.savedLocallyCount +
+    queueSnapshot.pendingCount +
+    queueSnapshot.syncingCount +
+    queueSnapshot.failedCount;
 
   return (
     <div
@@ -696,34 +900,34 @@ export function EmployeeAppShell() {
             <div style={{ fontSize: "14px", fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {emp.name}
             </div>
-            <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.7)", display: "flex", gap: "6px", alignItems: "center" }}>
+            <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.7)", display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
               <span>{emp.role}</span>
               <span>·</span>
               <span style={{ color: online ? "#8ef0c0" : "var(--abba-yellow)" }}>
                 {online ? "Online" : "Offline"}
               </span>
-              {queueCount > 0 ? (
+              {unsyncedCount > 0 ? (
                 <span style={{ color: "var(--abba-yellow)", fontWeight: 700 }}>
-                  ({queueCount} fila)
+                  ({unsyncedCount} pendente{unsyncedCount > 1 ? "s" : ""})
                 </span>
               ) : null}
             </div>
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
           {isGestor ? (
             <Link
               href="/app/gestor"
               className="abba-badge abba-badge--yellow"
               style={{ padding: "6px 10px" }}
             >
-              Painel Gestor →
+              Gestor →
             </Link>
           ) : null}
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => void handleLogout(false)}
             style={{
               background: "rgba(255,255,255,0.08)",
               border: "1px solid var(--abba-navy-border)",
@@ -737,6 +941,23 @@ export function EmployeeAppShell() {
           >
             Sair
           </button>
+          <button
+            type="button"
+            title="Encerrar todas as sessões ativas em todos os dispositivos"
+            onClick={() => void handleLogout(true)}
+            style={{
+              background: "transparent",
+              border: "1px solid rgba(255,255,255,0.22)",
+              color: "rgba(255,255,255,0.78)",
+              borderRadius: "8px",
+              padding: "6px 8px",
+              fontSize: "11px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Revogar
+          </button>
         </div>
       </header>
 
@@ -747,20 +968,102 @@ export function EmployeeAppShell() {
           width: "100%",
           maxWidth: "520px",
           margin: "0 auto",
-          padding: "18px 16px 96px",
+          padding: "18px 16px 108px",
           display: "grid",
           gap: "16px",
           alignContent: "start",
         }}
       >
-        {queueCount > 0 ? (
-          <div className="a2-card" style={{ borderColor: "var(--abba-yellow)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
-            <span style={{ fontSize: "12px" }}>
-              <strong>{queueCount}</strong> registro(s) aguardando sincronização.
-            </span>
-            <Button variant="a2-ghost" onClick={syncOfflineNow} style={{ padding: "6px 10px", fontSize: "12px" }}>
-              Sincronizar
-            </Button>
+        {/* Painel explícito de estados de sincronização offline (IndexedDB) */}
+        {unsyncedCount > 0 || queueSnapshot.syncedRecentCount > 0 ? (
+          <div
+            className="a2-card"
+            style={{
+              borderColor:
+                queueSnapshot.failedCount > 0
+                  ? "#f87171"
+                  : unsyncedCount > 0
+                    ? "var(--abba-yellow)"
+                    : "#34d399",
+              display: "grid",
+              gap: "8px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <span className="a2-metric-label" style={{ color: "#fff" }}>
+                Status da sincronização (IndexedDB)
+              </span>
+              <div style={{ display: "flex", gap: "6px" }}>
+                {queueSnapshot.failedCount > 0 ? (
+                  <Button
+                    variant="a2-ghost"
+                    onClick={async () => {
+                      await retryFailedOfflineActions();
+                      await syncOfflineNow();
+                    }}
+                    style={{ padding: "5px 10px", fontSize: "11px" }}
+                  >
+                    Reenviar falhas
+                  </Button>
+                ) : null}
+                {unsyncedCount > 0 ? (
+                  <Button
+                    variant="a2-ghost"
+                    onClick={() => void syncOfflineNow()}
+                    style={{ padding: "5px 10px", fontSize: "11px" }}
+                  >
+                    Sincronizar agora
+                  </Button>
+                ) : null}
+                {queueSnapshot.syncedRecentCount > 0 && unsyncedCount === 0 ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await clearSyncedOfflineActions();
+                      await refreshQueueSnapshot();
+                    }}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "rgba(255,255,255,0.65)",
+                      fontSize: "11px",
+                      cursor: "pointer",
+                      textDecoration: "underline",
+                    }}
+                  >
+                    Limpar
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", fontSize: "11px" }}>
+              {queueSnapshot.savedLocallyCount > 0 ? (
+                <span className="abba-badge abba-badge--pending-dark">
+                  Salvo localmente: {queueSnapshot.savedLocallyCount}
+                </span>
+              ) : null}
+              {queueSnapshot.pendingCount > 0 ? (
+                <span className="abba-badge abba-badge--yellow">
+                  Aguardando envio: {queueSnapshot.pendingCount}
+                </span>
+              ) : null}
+              {queueSnapshot.syncingCount > 0 ? (
+                <span className="abba-badge abba-badge--yellow">
+                  Sincronizando: {queueSnapshot.syncingCount}
+                </span>
+              ) : null}
+              {queueSnapshot.syncedRecentCount > 0 ? (
+                <span style={{ color: "#8ef0c0", fontWeight: 700 }}>
+                  ✓ Sincronizado no servidor: {queueSnapshot.syncedRecentCount}
+                </span>
+              ) : null}
+              {queueSnapshot.failedCount > 0 ? (
+                <span style={{ color: "#fca5a5", fontWeight: 700 }}>
+                  ! Falhou: {queueSnapshot.failedCount}
+                </span>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -973,6 +1276,13 @@ export function EmployeeAppShell() {
             ) : (
               <div className="a2-card" style={{ display: "grid", gap: "12px" }}>
                 <div style={{ fontSize: "13px", display: "grid", gap: "4px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: activeServerTrip ? "#8ef0c0" : "var(--abba-yellow)" }}>
+                      {activeServerTrip
+                        ? `✓ Viagem #${activeServerTrip.id} sincronizada no servidor`
+                        : "● Salva localmente (aguardando envio ao servidor)"}
+                    </span>
+                  </div>
                   <div>
                     <strong>Cliente:</strong>{" "}
                     {activeServerTrip?.customer_name ||
@@ -987,13 +1297,53 @@ export function EmployeeAppShell() {
                   </div>
                   {activeServerTrip ? (
                     <div>
-                      <strong>Distância atual:</strong> {activeServerTrip.distance_km} km
+                      <strong>Distância GPS filtrada:</strong> {activeServerTrip.gps_distance_km} km
                     </div>
                   ) : null}
                 </div>
 
                 {isDriver ? (
                   <div style={{ display: "grid", gap: "10px" }}>
+                    {/* Telemetria explicita de GPS: disponibilidade, precisao e horario */}
+                    <div
+                      style={{
+                        backgroundColor: "rgba(255,255,255,0.05)",
+                        border: "1px solid var(--abba-navy-border)",
+                        borderRadius: "10px",
+                        padding: "10px 12px",
+                        fontSize: "12px",
+                        display: "grid",
+                        gap: "4px",
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                        <span className="a2-metric-label">Status do GPS</span>
+                        <strong
+                          style={{
+                            color:
+                              gpsTelemetry.status === "active"
+                                ? "#8ef0c0"
+                                : gpsTelemetry.status === "unavailable"
+                                  ? "var(--abba-yellow)"
+                                  : "rgba(255,255,255,0.75)",
+                          }}
+                        >
+                          {gpsTelemetry.status === "active"
+                            ? "GPS ativo"
+                            : gpsTelemetry.status === "unavailable"
+                              ? "Indisponível (não bloqueia)"
+                              : "Aguardando captura"}
+                        </strong>
+                      </div>
+                      <div style={{ color: "rgba(255,255,255,0.78)", display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                        <span>
+                          Precisão:{" "}
+                          {gpsTelemetry.accuracyM !== null ? `±${gpsTelemetry.accuracyM} m` : "—"}
+                        </span>
+                        <span>Última captura: {formatIsoTime(gpsTelemetry.lastCapturedIso)}</span>
+                      </div>
+                    </div>
+
                     <Button variant="a2-ghost" fullWidth onClick={handleManualGpsPing}>
                       Atualizar ponto GPS agora
                     </Button>
@@ -1011,7 +1361,7 @@ export function EmployeeAppShell() {
                     </div>
                     <div className="abba-field">
                       <label htmlFor="a2-km" className="a2-metric-label">
-                        KM rodado (se GPS pausou com tela desligada)
+                        Hodômetro / distância real em km (opcional)
                       </label>
                       <input
                         id="a2-km"
@@ -1021,7 +1371,7 @@ export function EmployeeAppShell() {
                         className="abba-input"
                         value={manualDistance}
                         onChange={(e) => setManualDistance(e.target.value)}
-                        placeholder="Opcional · preenchido automaticamente se GPS ativo"
+                        placeholder="Se informado, prevalece sobre o GPS filtrado (auditado)"
                       />
                     </div>
                   </div>

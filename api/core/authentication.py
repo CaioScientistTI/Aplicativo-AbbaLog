@@ -32,3 +32,6 @@ class EmployeeTokenAuthentication(BaseAuthentication):
             )
 
         return (employee, session)
+
+    def authenticate_header(self, request):
+        return self.keyword

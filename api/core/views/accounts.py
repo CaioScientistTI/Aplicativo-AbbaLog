@@ -1,0 +1,358 @@
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from core.models import Employee, EmployeeSession
+from core.permissions import IsApprovedEmployee, IsGestor
+from core.serializers import (
+    EmployeeLoginSerializer,
+    EmployeeRegisterSerializer,
+    EmployeeSerializer,
+    EmployeeSessionSerializer,
+    GestorBootstrapSerializer,
+)
+from core.services import (
+    BootstrapAlreadyCompletedError,
+    bootstrap_initial_gestor,
+    check_rate_limit,
+    extract_origin_fingerprint,
+    record_audit,
+    register_failed_attempt,
+    reset_attempts,
+)
+
+
+def _too_many_requests_response(retry_after: int, detail: str) -> Response:
+    resp = Response(
+        {"detail": detail, "retry_after_seconds": retry_after},
+        status=status.HTTP_429_TOO_MANY_REQUESTS,
+    )
+    resp["Retry-After"] = str(retry_after)
+    return resp
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def auth_register(request):
+    """
+    Cadastro publico de funcionarios operacionais (MOTORISTA, AJUDANTE, ESCRITORIO).
+    NUNCA permite escolher perfil privilegiado GESTOR nem auto-aprovacao.
+    """
+    if str(request.data.get("role", "")).upper() == Employee.Role.GESTOR:
+        return Response(
+            {
+                "detail": (
+                    "Perfil Gestor não é permitido no cadastro público. "
+                    "Use o endpoint protegido /auth/bootstrap-gestor/ ou o comando administrativo."
+                )
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    ser = EmployeeRegisterSerializer(data=request.data)
+    ser.is_valid(raise_exception=True)
+    name = ser.validated_data["name"]
+    role = ser.validated_data["role"]
+    pin = ser.validated_data["pin"]
+    norm = Employee.normalize_name(name)
+
+    with transaction.atomic():
+        if Employee.objects.select_for_update().filter(normalized_name=norm).exists():
+            return Response(
+                {"detail": "Já existe um cadastro com este nome. Faça login com seu PIN."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        emp = Employee(
+            name=name,
+            role=role,
+            approval_status=Employee.ApprovalStatus.PENDENTE,
+        )
+        emp.set_pin(pin)
+        emp.save()
+
+        record_audit(
+            emp,
+            "EMPLOYEE_REGISTERED",
+            "Employee",
+            emp.id,
+            {"role": emp.role, "approval_status": emp.approval_status},
+        )
+
+    return Response(
+        {
+            "employee": EmployeeSerializer(emp).data,
+            "message": "Cadastro enviado. Aguarde a aprovação do gestor para acessar.",
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def auth_bootstrap_gestor(request):
+    """
+    Provisionamento protegido e de uso unico do primeiro Gestor.
+    Exige GESTOR_BOOTSTRAP_CODE configurado fora do codigo-fonte + protecao contra forca bruta.
+    """
+    origin_key = f"bootstrap:{extract_origin_fingerprint(request)}"
+    allowed, retry_after = check_rate_limit(origin_key)
+    if not allowed:
+        return _too_many_requests_response(
+            retry_after,
+            "Muitas tentativas de ativação. Aguarde antes de tentar novamente.",
+        )
+
+    ser = GestorBootstrapSerializer(data=request.data)
+    ser.is_valid(raise_exception=True)
+
+    device = ser.validated_data.get("device_info", "") or request.META.get(
+        "HTTP_USER_AGENT", ""
+    )
+
+    try:
+        emp, session, raw_token = bootstrap_initial_gestor(
+            name=ser.validated_data["name"],
+            pin=ser.validated_data["pin"],
+            method="bootstrap_code",
+            bootstrap_code=ser.validated_data["bootstrap_code"],
+            device_info=device,
+        )
+    except BootstrapAlreadyCompletedError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+    except Exception as exc:
+        # Registra tentativa suspeita em caso de codigo incorreto/nao habilitado
+        from rest_framework.exceptions import PermissionDenied
+
+        if isinstance(exc, PermissionDenied):
+            failed_count, lock_sec = register_failed_attempt(
+                scope="bootstrap",
+                key=origin_key,
+                max_attempts=getattr(settings, "LOGIN_MAX_ATTEMPTS_ACCOUNT", 5),
+            )
+            record_audit(
+                None,
+                "GESTOR_BOOTSTRAP_FAILED",
+                "Security",
+                origin_key,
+                {"failed_count": failed_count, "locked_seconds": lock_sec},
+            )
+            if lock_sec > 0:
+                return _too_many_requests_response(
+                    lock_sec,
+                    "Muitas tentativas inválidas de ativação de gestor. Acesso bloqueado temporariamente.",
+                )
+        raise
+
+    reset_attempts(origin_key)
+    return Response(
+        {
+            "employee": EmployeeSerializer(emp).data,
+            "token": raw_token,
+            "expires_at": session.expires_at.isoformat() if session else None,
+            "message": "Gestor inicial provisionado e aprovado com segurança.",
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def auth_login(request):
+    ser = EmployeeLoginSerializer(data=request.data)
+    ser.is_valid(raise_exception=True)
+    norm = Employee.normalize_name(ser.validated_data["name"])
+    pin = ser.validated_data["pin"]
+    device = ser.validated_data.get("device_info", "") or request.META.get(
+        "HTTP_USER_AGENT", ""
+    )
+
+    acct_key = f"acct:{norm}"
+    origin_key = f"orig:{extract_origin_fingerprint(request)}"
+
+    acct_ok, acct_retry = check_rate_limit(acct_key)
+    orig_ok, orig_retry = check_rate_limit(origin_key)
+    if not acct_ok or not orig_ok:
+        retry_after = max(acct_retry, orig_retry)
+        record_audit(
+            None,
+            "LOGIN_BLOCKED_RATE_LIMIT",
+            "Security",
+            norm,
+            {"retry_after_seconds": retry_after},
+        )
+        return _too_many_requests_response(
+            retry_after,
+            f"Muitas tentativas de login falhas. Tente novamente em {retry_after} segundos.",
+        )
+
+    emp = Employee.objects.filter(normalized_name=norm).first()
+    if not emp or not emp.verify_pin(pin):
+        acct_max = getattr(settings, "LOGIN_MAX_ATTEMPTS_ACCOUNT", 5)
+        orig_max = getattr(settings, "LOGIN_MAX_ATTEMPTS_ORIGIN", 12)
+        acct_fails, acct_lock = register_failed_attempt("account", acct_key, acct_max)
+        orig_fails, orig_lock = register_failed_attempt("origin", origin_key, orig_max)
+        lock_sec = max(acct_lock, orig_lock)
+        record_audit(
+            emp,
+            "LOGIN_LOCKED_SUSPICIOUS" if lock_sec > 0 else "LOGIN_FAILED",
+            "Employee",
+            emp.id if emp else norm,
+            {
+                "account_failures": acct_fails,
+                "origin_failures": orig_fails,
+                "locked_seconds": lock_sec,
+            },
+        )
+        if lock_sec > 0:
+            return _too_many_requests_response(
+                lock_sec,
+                f"Conta ou origem bloqueada temporariamente após tentativas excessivas ({lock_sec}s).",
+            )
+        return Response(
+            {"detail": "Nome ou PIN incorretos."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    if emp.approval_status == Employee.ApprovalStatus.PENDENTE:
+        return Response(
+            {
+                "detail": "Seu cadastro está pendente de aprovação pelo gestor.",
+                "approval_status": emp.approval_status,
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if emp.approval_status == Employee.ApprovalStatus.BLOQUEADO:
+        return Response(
+            {
+                "detail": "Acesso bloqueado. Procure o gestor da operação.",
+                "approval_status": emp.approval_status,
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    reset_attempts(acct_key)
+    session, raw_token = EmployeeSession.issue_for(emp, device)
+    record_audit(emp, "EMPLOYEE_LOGIN", "Employee", emp.id, {"role": emp.role})
+    return Response(
+        {
+            "token": raw_token,
+            "expires_at": session.expires_at.isoformat(),
+            "employee": EmployeeSerializer(emp).data,
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsApprovedEmployee])
+def auth_me(request):
+    return Response(
+        {
+            "employee": EmployeeSerializer(request.user).data,
+            "expires_at": request.auth.expires_at.isoformat() if request.auth else None,
+        }
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsApprovedEmployee])
+def auth_logout(request):
+    if request.auth:
+        request.auth.revoked_at = timezone.now()
+        request.auth.save(update_fields=["revoked_at"])
+    record_audit(request.user, "EMPLOYEE_LOGOUT", "Employee", request.user.id)
+    return Response({"status": "logged_out"})
+
+
+@api_view(["GET"])
+@permission_classes([IsApprovedEmployee])
+def auth_sessions_list(request):
+    target_emp = request.user
+    emp_id_param = request.query_params.get("employee")
+    if emp_id_param:
+        if request.user.role != Employee.Role.GESTOR and str(request.user.id) != str(emp_id_param):
+            return Response(
+                {"detail": "Você só pode visualizar suas próprias sessões."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        target_emp = get_object_or_404(Employee, pk=emp_id_param)
+
+    sessions = EmployeeSession.objects.filter(employee=target_emp).order_by("-created_at")[:50]
+    return Response(EmployeeSessionSerializer(sessions, many=True).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsApprovedEmployee])
+def auth_sessions_revoke_all(request):
+    """Revoga todas as sessoes ativas do proprio usuario ou de um funcionario (Gestor)."""
+    target_id = request.data.get("employee_id")
+    if target_id and str(target_id) != str(request.user.id):
+        if request.user.role != Employee.Role.GESTOR:
+            return Response(
+                {"detail": "Apenas o Gestor pode revogar sessões de terceiros."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        target_emp = get_object_or_404(Employee, pk=target_id)
+    else:
+        target_emp = request.user
+
+    now = timezone.now()
+    revoked_count = EmployeeSession.objects.filter(
+        employee=target_emp, revoked_at__isnull=True
+    ).update(revoked_at=now)
+    record_audit(
+        request.user,
+        "SESSIONS_REVOKED",
+        "Employee",
+        target_emp.id,
+        {"revoked_count": revoked_count},
+    )
+    return Response({"status": "revoked", "employee_id": target_emp.id, "revoked_count": revoked_count})
+
+
+@api_view(["GET"])
+@permission_classes([IsGestor])
+def employees_list(request):
+    return Response(EmployeeSerializer(Employee.objects.order_by("name"), many=True).data)
+
+
+@api_view(["PATCH"])
+@permission_classes([IsGestor])
+def employee_update(request, pk: int):
+    with transaction.atomic():
+        emp = get_object_or_404(Employee.objects.select_for_update(), pk=pk)
+        before = {
+            "approval_status": emp.approval_status,
+            "role": emp.role,
+            "helper_photo_required": emp.helper_photo_required,
+        }
+        ser = EmployeeSerializer(emp, data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        emp = ser.save()
+
+        if emp.approval_status == Employee.ApprovalStatus.BLOQUEADO:
+            emp.sessions.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
+
+        record_audit(
+            request.user,
+            "EMPLOYEE_UPDATED",
+            "Employee",
+            emp.id,
+            {
+                "before": before,
+                "after": {
+                    "approval_status": emp.approval_status,
+                    "role": emp.role,
+                    "helper_photo_required": emp.helper_photo_required,
+                },
+            },
+        )
+    return Response(EmployeeSerializer(emp).data)

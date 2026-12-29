@@ -64,17 +64,34 @@ export interface TripGpsPointDto {
   source: string;
 }
 
+export interface TripPhotoDto {
+  id: number;
+  client_sync_id: string | null;
+  kind: string;
+  storage_key: string;
+  storage_backend: string;
+  content_type: string;
+  size_bytes: number;
+  sha256_hash: string;
+  caption: string;
+  captured_at: string;
+  content_url: string;
+}
+
 export interface TripDto {
   id: number;
   client_sync_id: string | null;
+  stop_sync_id: string | null;
   employee: number;
   employee_name: string;
   role_snapshot: EmployeeRole;
   vehicle: number | null;
   vehicle_plate: string | null;
   vehicle_axles: number | null;
+  applied_vehicle_axles: number | null;
   region: number | null;
   region_name: string | null;
+  applied_region_name: string;
   customer_name: string;
   destination_label: string;
   service_description: string;
@@ -86,12 +103,20 @@ export interface TripDto {
   start_lng: number | null;
   end_lat: number | null;
   end_lng: number | null;
+  gps_distance_km: string;
+  manual_distance_km: string | null;
   distance_km: string;
+  distance_source: "GPS_FILTRADO" | "MANUAL_ENCERRAMENTO" | "AJUSTE_GESTOR";
+  distance_adjustment_reason: string;
+  distance_adjusted_by_name?: string | null;
+  distance_adjusted_at?: string | null;
   applied_cost_per_km: string | null;
   applied_region_factor: string;
+  rates_locked_at: string | null;
   calculated_cost: string | null;
   occurrences: string;
   gps_points: TripGpsPointDto[];
+  photos?: TripPhotoDto[];
   photos_count: number;
   alerts_count: number;
 }
@@ -164,12 +189,30 @@ export interface CostReportDto {
   trips: TripDto[];
 }
 
+export interface HealthDto {
+  status: string;
+  service: string;
+  version: string;
+  database_mode: string;
+  has_gestor: boolean;
+  gestor_bootstrap_configured?: boolean;
+  production_ready?: boolean;
+  warnings?: string[];
+}
+
 const SESSION_KEY = "abbalog_app_session_v1";
 
 export interface StoredSession {
   token: string;
   expiresAt: string;
   employee: EmployeeDto;
+}
+
+export function isSessionExpired(session: StoredSession | null): boolean {
+  if (!session || !session.expiresAt) return true;
+  const expMs = Date.parse(session.expiresAt);
+  if (Number.isNaN(expMs)) return false;
+  return expMs <= Date.now();
 }
 
 export function getStoredSession(): StoredSession | null {
@@ -179,6 +222,10 @@ export function getStoredSession(): StoredSession | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredSession;
     if (!parsed.token || !parsed.employee) return null;
+    if (isSessionExpired(parsed)) {
+      window.localStorage.removeItem(SESSION_KEY);
+      return null;
+    }
     return parsed;
   } catch {
     return null;
@@ -200,9 +247,18 @@ export function saveStoredSession(session: StoredSession | null) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  retryAfterSeconds: number | null;
+  isNetworkError: boolean;
+
+  constructor(
+    message: string,
+    status: number,
+    options?: { retryAfterSeconds?: number | null; isNetworkError?: boolean }
+  ) {
     super(message);
     this.status = status;
+    this.retryAfterSeconds = options?.retryAfterSeconds ?? null;
+    this.isNetworkError = options?.isNetworkError ?? false;
   }
 }
 
@@ -212,6 +268,7 @@ export async function apiRequest<T>(
     method?: string;
     body?: unknown;
     token?: string | null;
+    timeoutMs?: number;
   } = {}
 ): Promise<T> {
   const base = SITE_CONFIG.getApiBaseUrl();
@@ -219,59 +276,89 @@ export async function apiRequest<T>(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  const token = options.token ?? getStoredSession()?.token;
+  const token = options.token === undefined ? getStoredSession()?.token : options.token;
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(url, {
-    method: options.method ?? "GET",
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  const timeoutMs = options.timeoutMs ?? 15000;
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timeoutHandle =
+    controller && timeoutMs > 0
+      ? setTimeout(() => controller.abort(), timeoutMs)
+      : null;
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: options.method ?? "GET",
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: controller?.signal,
+    });
+  } catch (err) {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+    const aborted = err instanceof Error && err.name === "AbortError";
+    throw new ApiError(
+      aborted
+        ? "Tempo limite excedido ao comunicar com o servidor."
+        : "Sem conexão com o servidor no momento.",
+      aborted ? 408 : 0,
+      { isNetworkError: true }
+    );
+  } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+  }
 
   if (res.status === 401 && token) {
     saveStoredSession(null);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("abbalog:session-expired"));
+    }
   }
 
   const contentType = res.headers.get("content-type") || "";
   const isJson = contentType.includes("application/json");
-  const payload = isJson ? await res.json() : await res.text();
+  const payload = isJson ? await res.json().catch(() => null) : await res.text();
 
   if (!res.ok) {
-    const detail =
-      typeof payload === "object" && payload && "detail" in payload
-        ? String((payload as { detail: unknown }).detail)
-        : typeof payload === "object" && payload
-          ? JSON.stringify(payload)
-          : String(payload || "Erro de comunicação com a API.");
-    throw new ApiError(detail, res.status);
+    const retryHeader = res.headers.get("Retry-After");
+    const retryAfterSeconds = retryHeader ? Number(retryHeader) || null : null;
+    let detail = "Erro de comunicação com a API.";
+    if (typeof payload === "object" && payload) {
+      if ("detail" in payload) {
+        detail = String((payload as { detail: unknown }).detail);
+      } else {
+        const firstVal = Object.values(payload as Record<string, unknown>)[0];
+        detail = Array.isArray(firstVal)
+          ? String(firstVal[0])
+          : JSON.stringify(payload);
+      }
+    } else if (typeof payload === "string" && payload.trim()) {
+      detail = payload;
+    }
+    throw new ApiError(detail, res.status, { retryAfterSeconds });
   }
 
   return payload as T;
 }
 
-export async function apiDownloadFile(
-  path: string,
-  filename: string,
-  token?: string | null
-): Promise<void> {
+export async function apiDownloadFile(path: string, filename: string, token: string) {
   const base = SITE_CONFIG.getApiBaseUrl();
   const url = `${base}${path.startsWith("/") ? path : `/${path}`}`;
-  const activeToken = token ?? getStoredSession()?.token;
   const res = await fetch(url, {
-    headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
+    headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) {
-    throw new ApiError("Não foi possível exportar o arquivo.", res.status);
+    throw new ApiError("Não foi possível baixar o relatório.", res.status);
   }
   const blob = await res.blob();
-  const objectUrl = URL.createObjectURL(blob);
+  const objUrl = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = objectUrl;
+  a.href = objUrl;
   a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(objectUrl);
+  URL.revokeObjectURL(objUrl);
 }

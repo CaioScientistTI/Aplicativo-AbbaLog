@@ -89,6 +89,32 @@ class EmployeeSession(models.Model):
         return self.revoked_at is None and self.expires_at > timezone.now()
 
 
+class LoginAttemptTracker(models.Model):
+    """Controle persistente em banco contra tentativas excessivas de login/bootstrap/leads."""
+
+    key = models.CharField(max_length=180, unique=True, db_index=True)
+    scope = models.CharField(max_length=24, db_index=True)
+    failed_count = models.PositiveIntegerField(default=0)
+    first_failed_at = models.DateTimeField(null=True, blank=True)
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+
+class GestorBootstrapRecord(models.Model):
+    """Registro singleton de uso unico que garante provisionamento atomico do primeiro Gestor."""
+
+    singleton_id = models.PositiveSmallIntegerField(default=1, unique=True)
+    bootstrapped_employee = models.ForeignKey(
+        Employee, on_delete=models.PROTECT, related_name="bootstrap_records"
+    )
+    method = models.CharField(max_length=32, default="bootstrap_code")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class Lead(models.Model):
     class Stage(models.TextChoices):
         NOVO = "novo", "Novo"
@@ -211,7 +237,15 @@ class Trip(models.Model):
         EM_ANDAMENTO = "EM_ANDAMENTO", "Em andamento"
         CONCLUIDA = "CONCLUIDA", "Concluída"
 
+    class DistanceSource(models.TextChoices):
+        GPS_FILTRADO = "GPS_FILTRADO", "GPS filtrado"
+        MANUAL_ENCERRAMENTO = "MANUAL_ENCERRAMENTO", "Hodômetro / manual no encerramento"
+        AJUSTE_GESTOR = "AJUSTE_GESTOR", "Ajuste auditado pelo gestor"
+
     client_sync_id = models.CharField(
+        max_length=80, unique=True, null=True, blank=True, db_index=True
+    )
+    stop_sync_id = models.CharField(
         max_length=80, unique=True, null=True, blank=True, db_index=True
     )
     employee = models.ForeignKey(
@@ -250,15 +284,41 @@ class Trip(models.Model):
     end_lat = models.FloatField(null=True, blank=True)
     end_lng = models.FloatField(null=True, blank=True)
 
+    # Metricas de distancia e ajuste auditado
+    gps_distance_km = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0.00")
+    )
+    manual_distance_km = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True
+    )
     distance_km = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("0.00")
     )
+    distance_source = models.CharField(
+        max_length=24,
+        choices=DistanceSource.choices,
+        default=DistanceSource.GPS_FILTRADO,
+    )
+    distance_adjustment_reason = models.CharField(max_length=280, blank=True, default="")
+    distance_adjusted_by = models.ForeignKey(
+        Employee,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="adjusted_trips",
+    )
+    distance_adjusted_at = models.DateTimeField(null=True, blank=True)
+
+    # Snapshot financeiro imutavel aplicado na viagem (preservacao historica)
+    applied_vehicle_axles = models.PositiveSmallIntegerField(null=True, blank=True)
+    applied_region_name = models.CharField(max_length=120, blank=True, default="")
     applied_cost_per_km = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
     )
     applied_region_factor = models.DecimalField(
         max_digits=6, decimal_places=3, default=Decimal("1.000")
     )
+    rates_locked_at = models.DateTimeField(null=True, blank=True)
     calculated_cost = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True
     )
@@ -294,12 +354,26 @@ class TripPhoto(models.Model):
         OCORRENCIA = "OCORRENCIA", "Ocorrência"
         SERVICO = "SERVICO", "Serviço"
 
+    class StorageBackend(models.TextChoices):
+        PRIVATE_FS = "private_fs", "Armazenamento privado em disco"
+        VERCEL_BLOB = "vercel_blob", "Vercel Blob privado"
+        INLINE_DB = "inline_db", "Fallback inline"
+
     trip = models.ForeignKey(Trip, on_delete=models.CASCADE, related_name="photos")
     client_sync_id = models.CharField(
         max_length=80, unique=True, null=True, blank=True, db_index=True
     )
     kind = models.CharField(max_length=20, choices=Kind.choices)
-    image_data_url = models.TextField()
+    storage_key = models.CharField(max_length=260, blank=True, default="", db_index=True)
+    storage_backend = models.CharField(
+        max_length=32,
+        choices=StorageBackend.choices,
+        default=StorageBackend.PRIVATE_FS,
+    )
+    content_type = models.CharField(max_length=64, blank=True, default="")
+    size_bytes = models.PositiveIntegerField(default=0)
+    sha256_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    image_data_url = models.TextField(blank=True, default="")
     caption = models.CharField(max_length=200, blank=True, default="")
     captured_at = models.DateTimeField(default=timezone.now)
 

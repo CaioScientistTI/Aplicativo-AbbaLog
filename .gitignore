@@ -9,6 +9,7 @@ api/db.sqlite3
 api/db.sqlite3-journal
 api/staticfiles/
 api/media/
+api/private_media/
 **/__pycache__/
 *.py[cod]
 *.egg-info/
@@ -20,6 +21,7 @@ web/out/
 web/build/
 web/*.tsbuildinfo
 web/.vercel/
+web/.test-dist/
 
 # Sistema / IDE
 .DS_Store

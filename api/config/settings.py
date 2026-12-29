@@ -95,6 +95,13 @@ DATABASES = {
     )
 }
 DATABASE_IS_EPHEMERAL = bool(IS_VERCEL and not _db_url)
+REQUIRE_PERSISTENT_DB = os.environ.get("REQUIRE_PERSISTENT_DB", "false").lower() == "true"
+if REQUIRE_PERSISTENT_DB and DATABASE_IS_EPHEMERAL:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "REQUIRE_PERSISTENT_DB=true exige DATABASE_URL ou POSTGRES_URL configurada (PostgreSQL persistente)."
+    )
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -112,6 +119,25 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Storage privado para fotos (nunca exposto como arquivo estatico publico)
+PRIVATE_MEDIA_ROOT = Path(
+    os.environ.get(
+        "PRIVATE_MEDIA_ROOT",
+        "/tmp/abbalog_private_media" if IS_VERCEL else str(BASE_DIR / "private_media"),
+    )
+)
+BLOB_READ_WRITE_TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "").strip()
+MAX_PHOTO_BYTES = int(os.environ.get("MAX_PHOTO_BYTES", str(1_500_000)))
+
+# Provisionamento protegido do primeiro Gestor (uso unico, fora do codigo-fonte)
+GESTOR_BOOTSTRAP_CODE = os.environ.get("GESTOR_BOOTSTRAP_CODE", "").strip()
+
+# Protecao contra forca bruta em PIN e spam de leads (persistida em banco)
+LOGIN_MAX_ATTEMPTS_ACCOUNT = int(os.environ.get("LOGIN_MAX_ATTEMPTS_ACCOUNT", "5"))
+LOGIN_MAX_ATTEMPTS_ORIGIN = int(os.environ.get("LOGIN_MAX_ATTEMPTS_ORIGIN", "12"))
+LOGIN_WINDOW_MINUTES = int(os.environ.get("LOGIN_WINDOW_MINUTES", "15"))
+LEAD_RATE_LIMIT_MAX = int(os.environ.get("LEAD_RATE_LIMIT_MAX", "8"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

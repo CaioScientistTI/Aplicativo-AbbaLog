@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
+from rest_framework.exceptions import ValidationError
 
-from core.models import Employee
-from core.services import record_audit
+from core.services import bootstrap_initial_gestor
 
 
 class Command(BaseCommand):
@@ -12,31 +12,15 @@ class Command(BaseCommand):
         parser.add_argument("--pin", required=True, help="PIN numerico (4 a 8 digitos)")
 
     def handle(self, *args, **options):
-        name = options["name"].strip()
-        pin = options["pin"].strip()
-        if not pin.isdigit() or not (4 <= len(pin) <= 8):
-            raise CommandError("O PIN deve conter entre 4 e 8 dígitos numéricos.")
-
-        norm = Employee.normalize_name(name)
-        emp = Employee.objects.filter(normalized_name=norm).first()
-        if emp:
-            emp.name = name
-            emp.role = Employee.Role.GESTOR
-            emp.approval_status = Employee.ApprovalStatus.APROVADO
-            emp.set_pin(pin)
-            emp.save()
-            action = "GESTOR_UPDATED"
-        else:
-            emp = Employee(
-                name=name,
-                role=Employee.Role.GESTOR,
-                approval_status=Employee.ApprovalStatus.APROVADO,
+        try:
+            emp, _, _ = bootstrap_initial_gestor(
+                name=options["name"],
+                pin=options["pin"],
+                method="cli",
             )
-            emp.set_pin(pin)
-            emp.save()
-            action = "GESTOR_BOOTSTRAPPED"
+        except ValidationError as exc:
+            raise CommandError(str(exc.detail)) from exc
 
-        record_audit(emp, action, "Employee", emp.id, {"role": emp.role})
         self.stdout.write(
             self.style.SUCCESS(f"Gestor '{emp.name}' (id={emp.id}) pronto e aprovado.")
         )

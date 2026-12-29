@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import csv
+import io
+from datetime import timedelta
+
+from django.db import transaction
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from core.models import Lead
+from core.permissions import IsGestor
+from core.serializers import LeadGestorSerializer, LeadPublicCreateSerializer
+from core.services import (
+    build_offline_conversion_payload,
+    consume_public_lead_rate_limit,
+    record_audit,
+)
+
+
+def _paginate_slice(request, qs, default_limit: int = 100, max_limit: int = 200):
+    try:
+        limit = max(1, min(max_limit, int(request.query_params.get("limit", default_limit))))
+    except ValueError:
+        limit = default_limit
+    try:
+        offset = max(0, int(request.query_params.get("offset", 0)))
+    except ValueError:
+        offset = 0
+    total = qs.count()
+    return qs[offset : offset + limit], total
+
+
+@api_view(["GET", "POST"])
+@permission_classes([AllowAny])
+def leads_collection(request):
+    if request.method == "POST":
+        allowed, retry_after = consume_public_lead_rate_limit(request)
+        if not allowed:
+            resp = Response(
+                {
+                    "detail": "Muitas solicitações enviadas em sequência. Aguarde alguns minutos ou chame no WhatsApp.",
+                    "retry_after_seconds": retry_after,
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+            resp["Retry-After"] = str(retry_after)
+            return resp
+
+        ser = LeadPublicCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+
+        # Deduplicacao contra duplo clique / envio repetido em janela de 2 minutos
+        recent_cutoff = timezone.now() - timedelta(minutes=2)
+        duplicate = Lead.objects.filter(
+            whatsapp=ser.validated_data["whatsapp"],
+            service=ser.validated_data["service"],
+            origin=ser.validated_data["origin"],
+            destination=ser.validated_data["destination"],
+            created_at__gte=recent_cutoff,
+        ).first()
+        if duplicate:
+            return Response(LeadPublicCreateSerializer(duplicate).data, status=status.HTTP_200_OK)
+
+        with transaction.atomic():
+            lead = ser.save()
+            record_audit(
+                None,
+                "LEAD_CREATED",
+                "Lead",
+                lead.id,
+                {
+                    "service": lead.service,
+                    "source_page": lead.source_page,
+                    "utm_source": lead.utm_source,
+                    "has_gclid": bool(lead.gclid),
+                },
+            )
+        return Response(LeadPublicCreateSerializer(lead).data, status=status.HTTP_201_CREATED)
+
+    if not IsGestor().has_permission(request, None):
+        return Response(
+            {"detail": "Acesso restrito ao perfil Gestor."},
+            status=status.HTTP_403_FORBIDDEN if request.user else status.HTTP_401_UNAUTHORIZED,
+        )
+
+    qs = Lead.objects.all()
+    stage = request.query_params.get("stage")
+    if stage:
+        qs = qs.filter(stage=stage)
+    page_qs, total = _paginate_slice(request, qs)
+    resp = Response(LeadGestorSerializer(page_qs, many=True).data)
+    resp["X-Total-Count"] = str(total)
+    return resp
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsGestor])
+def lead_detail(request, pk: int):
+    if request.method == "GET":
+        lead = get_object_or_404(Lead, pk=pk)
+        return Response(LeadGestorSerializer(lead).data)
+
+    with transaction.atomic():
+        lead = get_object_or_404(Lead.objects.select_for_update(), pk=pk)
+        prev_stage = lead.stage
+        ser = LeadGestorSerializer(lead, data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        new_stage = ser.validated_data.get("stage", prev_stage)
+
+        if new_stage == Lead.Stage.PERDIDO and not ser.validated_data.get(
+            "loss_reason", lead.loss_reason
+        ).strip():
+            return Response(
+                {"detail": "Informe o motivo da perda ao marcar o lead como perdido."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        lead = ser.save()
+
+        if new_stage == Lead.Stage.QUALIFICADO and prev_stage != Lead.Stage.QUALIFICADO:
+            lead.qualified_at = timezone.now()
+            lead.offline_conversion_payload = build_offline_conversion_payload(lead)
+            lead.save(update_fields=["qualified_at", "offline_conversion_payload", "updated_at"])
+            record_audit(
+                request.user,
+                "LEAD_QUALIFIED_OFFLINE_CONVERSION",
+                "Lead",
+                lead.id,
+                lead.offline_conversion_payload,
+            )
+        else:
+            record_audit(
+                request.user,
+                "LEAD_UPDATED",
+                "Lead",
+                lead.id,
+                {"from_stage": prev_stage, "to_stage": lead.stage, "loss_reason": lead.loss_reason},
+            )
+
+    return Response(LeadGestorSerializer(lead).data)
+
+
+@api_view(["GET"])
+@permission_classes([IsGestor])
+def leads_offline_conversions_csv(request):
+    """Exportacao pronta para importacao de conversoes offline no Google Ads (gclid)."""
+    qualified = Lead.objects.filter(qualified_at__isnull=False).order_by("-qualified_at")
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "Google Click ID",
+            "Conversion Name",
+            "Conversion Time",
+            "Lead ID",
+            "UTM Source",
+            "UTM Campaign",
+            "Hashed Phone SHA256",
+        ]
+    )
+    for item in qualified:
+        payload = item.offline_conversion_payload or {}
+        writer.writerow(
+            [
+                item.gclid,
+                "lead_qualified",
+                item.qualified_at.isoformat() if item.qualified_at else "",
+                item.id,
+                item.utm_source,
+                item.utm_campaign,
+                payload.get("hashed_phone_sha256", ""),
+            ]
+        )
+    resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = 'attachment; filename="abbalog-lead-qualified-offline.csv"'
+    return resp
