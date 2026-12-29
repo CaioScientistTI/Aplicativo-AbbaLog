@@ -80,6 +80,8 @@ export function EmployeeAppShell() {
   const [session, setSession] = useState<StoredSession | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
+  const [matricula, setMatricula] = useState("");
+  const [newMatricula, setNewMatricula] = useState<number | null>(null);
   const [pin, setPin] = useState("");
   const [pinConfirmation, setPinConfirmation] = useState("");
   const [showPin, setShowPin] = useState(false);
@@ -336,6 +338,7 @@ export function EmployeeAppShell() {
         const newSession: StoredSession = { token: res.token, expiresAt: res.expires_at, employee: res.employee };
         saveStoredSession(newSession);
         setSession(newSession);
+        setNewMatricula(res.employee.matricula);
         setAuthInfo(res.message);
         await refreshOperationalData(res.token);
       } else if (authMode === "bootstrap") {
@@ -371,7 +374,7 @@ export function EmployeeAppShell() {
           employee: EmployeeDto;
         }>("/auth/login/", {
           method: "POST",
-          body: { name, pin, device_info: navigator.userAgent.slice(0, 180) },
+          body: { identifier: matricula || name, pin, device_info: navigator.userAgent.slice(0, 180) },
           token: null,
         });
         const newSession: StoredSession = {
@@ -762,16 +765,17 @@ export function EmployeeAppShell() {
             <form onSubmit={handleAuthSubmit} style={{ display: "grid", gap: "14px" }}>
               <div className="abba-field">
                 <label htmlFor="app-name" className="a2-metric-label">
-                  Seu nome completo
+                  {authMode === "login" ? "Sua matrícula ou nome" : "Seu nome completo"}
                 </label>
                 <input
                   id="app-name"
                   className="abba-input"
                   required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex.: João Silva"
-                  autoComplete="name"
+                  value={authMode === "login" ? matricula : name}
+                  onChange={(e) => authMode === "login" ? setMatricula(e.target.value) : setName(e.target.value)}
+                  placeholder={authMode === "login" ? "Ex.: 1001 ou João Silva" : "Ex.: João Silva"}
+                  inputMode="text"
+                  autoComplete={authMode === "login" ? "username" : "name"}
                 />
               </div>
 
@@ -903,6 +907,7 @@ export function EmployeeAppShell() {
         paddingTop: "env(safe-area-inset-top, 0px)",
       }}
     >
+      {newMatricula ? <div role="status" style={{background:"var(--abba-yellow)",color:"#111",padding:"18px",textAlign:"center"}}><div style={{fontWeight:800}}>Guarde sua matrícula</div><div style={{fontSize:"52px",fontWeight:900,letterSpacing:"2px"}}>{newMatricula}</div><p style={{margin:0}}>Use matrícula + PIN para entrar.</p><button type="button" onClick={() => setNewMatricula(null)} style={{marginTop:"10px",fontWeight:800}}>Entendi, continuar</button></div> : null}
       {/* Topo fixo A2 com ícone oficial ajustado */}
       <header
         style={{
@@ -922,7 +927,7 @@ export function EmployeeAppShell() {
           <BrandLogo variant="a2-icon" priority />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: "14px", fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {emp.name}
+              {emp.name} · Matrícula {emp.matricula ?? "—"}
             </div>
             <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.7)", display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
               <span>{roleLabel(emp.role)}</span>

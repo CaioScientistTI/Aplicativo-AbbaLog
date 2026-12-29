@@ -23,6 +23,7 @@ class Employee(models.Model):
 
     name = models.CharField(max_length=120)
     normalized_name = models.CharField(max_length=120, unique=True, db_index=True)
+    matricula = models.PositiveIntegerField(unique=True, null=True, blank=True, db_index=True)
     role = models.CharField(max_length=20, choices=Role.choices)
     pin_hash = models.CharField(max_length=255)
     approval_status = models.CharField(
@@ -50,6 +51,13 @@ class Employee(models.Model):
         return check_password(raw_pin, self.pin_hash)
 
     def save(self, *args, **kwargs):
+        if not self.matricula:
+            from django.db import transaction
+            with transaction.atomic():
+                counter,_=MatriculaCounter.objects.select_for_update().get_or_create(singleton_id=1,defaults={"next_value":max(1001,(Employee.objects.aggregate(m=models.Max("matricula"))["m"] or 1000)+1)})
+                self.matricula=counter.next_value; counter.next_value+=1; counter.save(update_fields=["next_value"])
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"]=list(kwargs["update_fields"])+["matricula"]
         self.name = " ".join(self.name.strip().split())
         self.normalized_name = self.normalize_name(self.name)
         super().save(*args, **kwargs)
@@ -57,6 +65,10 @@ class Employee(models.Model):
     def __str__(self) -> str:
         return f"{self.name} ({self.role})"
 
+
+class MatriculaCounter(models.Model):
+    singleton_id=models.PositiveIntegerField(primary_key=True,default=1)
+    next_value=models.PositiveIntegerField(default=1001)
 
 class EmployeeSession(models.Model):
     employee = models.ForeignKey(
