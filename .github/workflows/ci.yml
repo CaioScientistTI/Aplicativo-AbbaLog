@@ -1,0 +1,77 @@
+name: CI — Backend Django & Frontend Next.js
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-django:
+    name: Backend (Django checks, migrations & tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: api/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip check
+
+      - name: Django system checks & migration consistency
+        env:
+          DJANGO_SECRET_KEY: ci-test-only-not-production-secret-key-0123456789
+          DJANGO_DEBUG: "false"
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+
+      - name: Run automated backend test suite
+        env:
+          DJANGO_SECRET_KEY: ci-test-only-not-production-secret-key-0123456789
+          DJANGO_DEBUG: "false"
+        run: python manage.py test core -v 2
+
+  frontend-nextjs:
+    name: Frontend (ESLint, TypeScript, Offline Queue Tests & Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint & TypeScript strict check
+        run: |
+          npm run lint
+          npm run typecheck
+
+      - name: Run offline queue recovery & mutex tests
+        run: npm run test:offline
+
+      - name: Production build (Next.js App Router)
+        run: npm run build
