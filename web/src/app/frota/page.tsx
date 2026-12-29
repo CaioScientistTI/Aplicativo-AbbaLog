@@ -93,11 +93,8 @@ export default function FrotaPage() {
               </div>
               <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--abba-muted)" }}>
                 Capacidade exata em toneladas, medidas internas de carroceria e
-                configuração de eixos são confirmadas na cotação conforme o veículo
-                alocado. Tabela técnica detalhada da frota:{" "}
-                <span className="abba-badge abba-badge--pending">
-                  [PREENCHER: dimensões e capacidades confirmadas pelo Marcelo]
-                </span>
+                configuração de eixos são confirmadas pela equipe operacional na
+                cotação, conforme o veículo alocado para a sua carga e rota.
               </p>
             </div>
           </div>

@@ -73,14 +73,14 @@ export const SITE_CONFIG = {
     return "http://localhost:8000/api/v1";
   },
   /**
-   * WhatsApp comercial via variável de ambiente (Briefing Fase 2).
-   * Retorna dígitos puros (ex.: 5519991689800) ou string vazia se não configurado.
+   * WhatsApp comercial configurável por variável de ambiente (override prioritário),
+   * com fallback para os canais comerciais oficiais confirmados da Abba Log Transportes.
    */
   getWhatsappPrimaryDigits(): string {
-    return (process.env.NEXT_PUBLIC_WHATSAPP_PRIMARY || "").replace(/\D/g, "");
+    return (process.env.NEXT_PUBLIC_WHATSAPP_PRIMARY || "5519991689800").replace(/\D/g, "");
   },
   getWhatsappSecondaryDigits(): string {
-    return (process.env.NEXT_PUBLIC_WHATSAPP_SECONDARY || "").replace(/\D/g, "");
+    return (process.env.NEXT_PUBLIC_WHATSAPP_SECONDARY || "5519994784183").replace(/\D/g, "");
   },
 };
 
