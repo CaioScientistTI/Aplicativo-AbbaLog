@@ -16,6 +16,7 @@ export function PwaInstallCard() {
   >("desktop");
   const [swReady, setSwReady] = useState(false);
   const [installFeedback, setInstallFeedback] = useState<string | null>(null);
+  const [online, setOnline] = useState(true);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -34,7 +35,8 @@ export function PwaInstallCard() {
       window.matchMedia("(display-mode: standalone)").matches ||
       Boolean((navigator as unknown as { standalone?: boolean }).standalone);
 
-    queueMicrotask(() => {
+    const onOnline=()=>setOnline(true); const onOffline=()=>setOnline(false); window.addEventListener("online",onOnline); window.addEventListener("offline",onOffline);
+    queueMicrotask(() => { setOnline(navigator.onLine);
       if (isStandalone) {
         setPlatform("standalone");
       } else if (isIos) {
@@ -53,7 +55,7 @@ export function PwaInstallCard() {
     };
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     return () =>
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall); window.removeEventListener("online",onOnline); window.removeEventListener("offline",onOffline);
   }, []);
 
   async function handleAndroidInstall() {
@@ -87,7 +89,7 @@ export function PwaInstallCard() {
             color: swReady ? "#8ef0c0" : "#fff",
           }}
         >
-          {swReady ? "Offline ativo" : "PWA"}
+          {online ? (swReady ? "Online · offline pronto" : "Online") : "Offline · fila no aparelho"}
         </span>
       </div>
 
@@ -117,7 +119,7 @@ export function PwaInstallCard() {
           ) : null}
           <span>
             {platform === "ios-other" ? "2." : "1."} Toque no botão{" "}
-            <strong>Compartilhar (↑)</strong> na barra inferior do Safari.
+            <strong>Compartilhar</strong> na barra inferior do Safari.
           </span>
           <span>
             {platform === "ios-other" ? "3." : "2."} Role e toque em{" "}
@@ -128,15 +130,11 @@ export function PwaInstallCard() {
       ) : (
         <div style={{ display: "grid", gap: "6px", fontSize: "12px", color: "rgba(255,255,255,0.78)", lineHeight: 1.5 }}>
           <span>
-            <strong>Android (Chrome):</strong> toque no menu <strong>⋮</strong>{" "}
+            <strong>Android (Chrome):</strong> toque no menu do navegador{" "}
             → <strong>Instalar aplicativo</strong> (ou{" "}
             <em>Adicionar à tela inicial</em>).
           </span>
-          <span>
-            <strong>Apple iPhone (Safari):</strong> toque em{" "}
-            <strong>Compartilhar (↑)</strong> →{" "}
-            <strong>Adicionar à Tela de Início</strong>.
-          </span>
+          {platform === "desktop" ? <span><strong>Apple iPhone (Safari):</strong> toque em <strong>Compartilhar</strong> → <strong>Adicionar à Tela de Início</strong>.</span> : null}
         </div>
       )}
 

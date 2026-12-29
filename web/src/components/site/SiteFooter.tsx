@@ -109,7 +109,7 @@ export function SiteFooter() {
             <Link href="/contato">Contato Comercial</Link>
             <Link href="/privacidade">Política de Privacidade</Link>
             <Link href="/cookies">Política de Cookies</Link>
-            <Link href="/app">App Operacional (/app)</Link>
+            <a href="https://www.instagram.com/abbalogtransportes/" target="_blank" rel="noopener noreferrer">Instagram @abbalogtransportes</a>
           </div>
 
           <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>

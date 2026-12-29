@@ -31,6 +31,7 @@ import {
   type PersistedOfflineTrip,
 } from "@/lib/offline-queue";
 import { PwaInstallCard } from "./PwaInstallCard";
+import { SITE_CONFIG } from "@/lib/site-data";
 
 type AppTab = "inicio" | "jornada" | "viagem";
 type AuthMode = "login" | "register" | "bootstrap";
@@ -78,6 +79,8 @@ export function EmployeeAppShell() {
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
+  const [pinConfirmation, setPinConfirmation] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [bootstrapCode, setBootstrapCode] = useState("");
   const [role, setRole] = useState<Exclude<EmployeeRole, "GESTOR">>("MOTORISTA");
   const [hasGestor, setHasGestor] = useState<boolean | null>(null);
@@ -313,6 +316,7 @@ export function EmployeeAppShell() {
     ev.preventDefault();
     setAuthError(null);
     setAuthInfo(null);
+    if (authMode === "register" && pin !== pinConfirmation) { setAuthError("Os PINs não conferem. Confira e tente novamente."); return; }
     setAuthLoading(true);
     try {
       if (authMode === "register") {
@@ -684,10 +688,10 @@ export function EmployeeAppShell() {
               <BrandLogo variant="a2-icon" priority />
               <div>
                 <h1 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
-                  Abba Log · App A2
+                  Abba Log · Operação
                 </h1>
                 <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.7)" }}>
-                  Acesso operacional da equipe
+                  Jornada, veículo e custos da equipe em um só lugar
                 </span>
               </div>
             </div>
@@ -703,11 +707,13 @@ export function EmployeeAppShell() {
             </Link>
           </div>
 
+          <div role="status" aria-live="polite" style={{display:"flex",justifyContent:"space-between",gap:"8px",fontSize:"12px",color:"rgba(255,255,255,0.82)"}}><span>{online ? "● Online" : "● Offline — registros ficam na fila do aparelho"}</span><span>{queueSnapshot.pendingCount + queueSnapshot.savedLocallyCount + queueSnapshot.failedCount} pendência(s)</span></div>
           <div className="a2-card" style={{ padding: "20px", display: "grid", gap: "16px" }}>
             <div className="state-switch-bar" style={{ flexWrap: "wrap" }}>
               <button
                 type="button"
                 className={`state-pill state-pill--dark ${authMode === "login" ? "state-pill--active" : ""}`}
+                aria-pressed={authMode === "login"}
                 onClick={() => {
                   setAuthMode("login");
                   setAuthError(null);
@@ -718,6 +724,7 @@ export function EmployeeAppShell() {
               <button
                 type="button"
                 className={`state-pill state-pill--dark ${authMode === "register" ? "state-pill--active" : ""}`}
+                aria-pressed={authMode === "register"}
                 onClick={() => {
                   setAuthMode("register");
                   setAuthError(null);
@@ -751,6 +758,7 @@ export function EmployeeAppShell() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex.: João Silva"
+                  autoComplete="name"
                 />
               </div>
 
@@ -803,8 +811,10 @@ export function EmployeeAppShell() {
                 </label>
                 <input
                   id="app-pin"
-                  type="password"
+                  type={showPin ? "text" : "password"}
                   inputMode="numeric"
+                  autoComplete={authMode === "login" ? "current-password" : "new-password"}
+                  aria-describedby="pin-help"
                   pattern="[0-9]{4,8}"
                   maxLength={8}
                   required
@@ -815,6 +825,8 @@ export function EmployeeAppShell() {
                 />
               </div>
 
+              <div style={{display:"flex",justifyContent:"space-between",gap:"8px",alignItems:"center"}}><span id="pin-help" style={{fontSize:"12px",color:"rgba(255,255,255,0.72)"}}>Use 4 a 8 números. Nunca compartilhe seu PIN.</span><button type="button" onClick={() => setShowPin(v => !v)} aria-pressed={showPin} style={{color:"var(--abba-yellow)",fontWeight:700}}>{showPin ? "Ocultar PIN" : "Mostrar PIN"}</button></div>
+              {authMode === "register" ? (<div className="abba-field"><label htmlFor="app-pin-confirmation" className="a2-metric-label">Confirme seu PIN</label><input id="app-pin-confirmation" type={showPin ? "text" : "password"} inputMode="numeric" pattern="[0-9]{4,8}" maxLength={8} required className="abba-input" value={pinConfirmation} onChange={(e) => setPinConfirmation(e.target.value.replace(/\D/g, ""))} autoComplete="new-password" /></div>) : null}
               {authError ? (
                 <div className="abba-alert-error" role="alert">
                   <span>!</span>
@@ -842,10 +854,10 @@ export function EmployeeAppShell() {
               </Button>
             </form>
 
-            <p style={{ margin: 0, fontSize: "11px", color: "rgba(255,255,255,0.65)", lineHeight: 1.5 }}>
-              PIN com hash criptográfico e proteção contra tentativas excessivas.
-              Cadastros públicos nunca concedem perfil Gestor e exigem aprovação manual.
+            <p style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.75)", lineHeight: 1.5 }}>
+              PIN com hash criptográfico e proteção contra tentativas excessivas. Cadastros nunca concedem Gestor e exigem aprovação manual. Ao enviar, seus dados são usados só para acesso e operação, conforme a <Link href="/privacidade" style={{color:"var(--abba-yellow)",fontWeight:700}}>Política de Privacidade</Link>.
             </p>
+            <details><summary style={{cursor:"pointer",color:"var(--abba-yellow)",fontWeight:700}}>Esqueci meu PIN ou meu cadastro está pendente</summary><p style={{fontSize:"12px",lineHeight:1.5,color:"rgba(255,255,255,0.82)"}}>Por segurança, a recuperação é assistida pela gestão e não confirma se uma conta existe. Não envie seu PIN. <a href={`https://wa.me/${SITE_CONFIG.getWhatsappPrimaryDigits()}?text=${encodeURIComponent("Olá, preciso de ajuda com acesso ao app da equipe Abba Log.")}`} target="_blank" rel="noopener noreferrer" style={{color:"var(--abba-yellow)",fontWeight:700}}>Pedir ajuda no WhatsApp</a>.</p></details>
           </div>
 
           <PwaInstallCard />
