@@ -1,5 +1,12 @@
 # Abba Log Transportes — Plataforma Full-Stack (Site S1 + App Operacional PWA A2 + API Django)
 
+[![CI — Backend & Frontend](https://github.com/CaioScientistTI/Aplicativo-AbbaLog/actions/workflows/ci.yml/badge.svg)](https://github.com/CaioScientistTI/Aplicativo-AbbaLog/actions/workflows/ci.yml)
+[![Site em Produção](https://img.shields.io/badge/Live-Site%20Oficial-06264D?style=flat-square&logo=vercel&logoColor=FFD400)](https://aplicativo-abbalog.vercel.app)
+[![PWA Android & iOS](https://img.shields.io/badge/PWA-Android%20%26%20iOS-FFD400?style=flat-square&logo=pwa&logoColor=06264D)](https://aplicativo-abbalog.vercel.app/app)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs)](web/)
+[![Django 5](https://img.shields.io/badge/Django-5.2%20%2B%20DRF-092E20?style=flat-square&logo=django)](api/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](web/)
+
 Sistema full-stack em produção desenvolvido para a **Abba Log Transportes** (Terminal Intermodal de Cargas — TIC, Campinas/SP), reunindo em um único monorepo o **site institucional focado em conversão**, o **aplicativo operacional instalável (Android e Apple iOS)**, o **painel do gestor** e a **API REST versionada em Django**.
 
 ## Links em produção
