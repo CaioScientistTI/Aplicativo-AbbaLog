@@ -1463,9 +1463,7 @@ export function EmployeeAppShell() {
         {/* ABA 2: JORNADA — Histórico + Fila Offline + Instalar Android/iPhone */}
         {tab === "jornada" ? (
           <div style={{ display: "grid", gap: "14px" }}>
-            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
-              Suas jornadas
-            </h2>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Suas jornadas</h2><div className="rota-quick"><button type="button" onClick={() => setTab("inicio")}>Ir ao Início para registrar gasto</button><button type="button" onClick={() => setTab("viagem")}>Ver rota e custo</button></div>
             <PwaInstallCard />
             {trips[0] ? <TripTrailMap points={trips[0].gps_points} tripId={trips[0].id} expenses={tripExpenses?.tripId===trips[0].id?tripExpenses.items:[]} events={tripEvents?.tripId===trips[0].id?tripEvents.items:[]} /> : null}
 
@@ -1500,7 +1498,7 @@ export function EmployeeAppShell() {
                     {t.customer_name || "Cliente não informado"} ·{" "}
                     {t.destination_label || t.service_description || "Operação"}
                   </div>
-                  <div style={{ fontSize: "11px", fontFamily: "var(--font-mono)", color: "var(--abba-yellow)" }}>
+                  <div style={{ fontSize: "11px", color: "var(--abba-yellow)" }}>
                     {t.distance_km} km · {t.photos_count} foto(s) · {t.alerts_count} alerta(s)
                   </div>
                 </div>
@@ -1512,9 +1510,7 @@ export function EmployeeAppShell() {
         {/* ABA 3: VIAGEM — Resumo Auditável (distância × custo/km × fator) */}
         {tab === "viagem" ? (
           <div style={{ display: "grid", gap: "14px" }}>
-            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
-              Resumo da viagem
-            </h2>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Resumo da viagem</h2><div className="rota-quick"><button type="button" onClick={() => setTab("inicio")}>Ir ao Início para pedágio/despesa</button><button type="button" onClick={() => setTab("jornada")}>Ver jornadas</button></div>
 
             {!latestTrip ? (
               <StateCard

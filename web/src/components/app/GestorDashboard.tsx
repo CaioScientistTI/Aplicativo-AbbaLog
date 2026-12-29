@@ -23,6 +23,7 @@ import {
   type VehicleDto,
 } from "@/lib/app-api";
 import { TripTrailMap } from "./TripTrailMap";
+import { maskPhone } from "@/lib/privacy";
 
 type GestorTab =
   | "leads"
@@ -59,6 +60,7 @@ export function GestorDashboard() {
   const [report, setReport] = useState<CostReportDto | null>(null);
 
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
+  const [revealedLeadId, setRevealedLeadId] = useState<number | null>(null);
   const [lossReasons, setLossReasons] = useState<Record<number, string>>({});
   const [adjustTripId, setAdjustTripId] = useState<number | null>(null);
   const [adjustDistanceKm, setAdjustDistanceKm] = useState("");
@@ -439,7 +441,7 @@ export function GestorDashboard() {
             <BrandLogo variant="a2-icon" priority />
             <div>
               <div style={{ fontWeight: 800, fontSize: "16px" }}>
-                Painel do Gestor · Abba Log
+                Torre de Controle · Abba Log
               </div>
               <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.72)" }}>
                 Logado como {session.employee.name} (GESTOR)
@@ -449,7 +451,7 @@ export function GestorDashboard() {
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
             <Link href="/app" className="vitrine-topbar__link">
-              Modo Operação (/app)
+              Operação
             </Link>
             <Link href="/" className="vitrine-topbar__link">
               Site Público
@@ -475,7 +477,8 @@ export function GestorDashboard() {
         </div>
       </header>
 
-      <main className="abba-container" style={{ paddingTop: "24px", paddingBottom: "48px", display: "grid", gap: "20px" }}>
+      <main className="abba-container rota-pro-main" style={{ paddingTop: "24px", paddingBottom: "48px", display: "grid", gap: "20px" }}>
+        <section className="rota-pro-hero"><div><span className="rota-kicker">Rota Viva Pro</span><h1>Operação, custo e cliente em uma só vista.</h1><p>Leads, viagens, alertas e BI com telefone oculto na tela e próximo passo claro.</p></div><div className="rota-pro-actions"><button type="button" onClick={() => setTab("viagens")}>Ver mapa</button><button type="button" onClick={() => setTab("alertas")}>Alertas ({openAlertsCount})</button><button type="button" onClick={() => setTab("relatorios")}>BI e exportação</button></div></section>
         {/* KPIs rápidos */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }}>
           <div className="a2-card">
@@ -505,7 +508,7 @@ export function GestorDashboard() {
         </div>
 
         {/* Navegação de abas */}
-        <div className="state-switch-bar" role="tablist" aria-label="Abas do Painel do Gestor">
+        <div className="state-switch-bar" role="tablist" aria-label="Abas da Torre de Controle">
           {(
             [
               ["leads", `Leads CRM (${leads.length})`],
@@ -595,7 +598,7 @@ export function GestorDashboard() {
                         #{lead.id} · {lead.contact_name}
                       </strong>{" "}
                       <span style={{ fontSize: "12px", color: "var(--abba-yellow)" }}>
-                        ({lead.whatsapp})
+                        ({revealedLeadId === lead.id ? lead.whatsapp : maskPhone(lead.whatsapp)}) <button type="button" className="state-pill state-pill--dark" onClick={() => setRevealedLeadId(revealedLeadId === lead.id ? null : lead.id)}>{revealedLeadId === lead.id ? "Ocultar" : "Revelar"}</button>
                       </span>
                     </div>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
