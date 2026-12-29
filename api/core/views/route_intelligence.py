@@ -14,13 +14,23 @@ from core.services import record_audit
 
 class ExpenseSerializer(serializers.ModelSerializer):
     class Meta:
-        model=TripExpense; fields=["id","trip","category","direction","city","description","amount","occurred_at","created_by"]; read_only_fields=["id","trip","created_by"]
+        model=TripExpense; fields=["id","trip","category","direction","city","description","amount","lat","lng","client_sync_id","occurred_at","created_by"]; read_only_fields=["id","trip","created_by"]
     def validate_amount(self,v):
         if v<=0: raise serializers.ValidationError("Valor deve ser positivo.")
         return v
+    def validate(self,attrs):
+        lat,lng=attrs.get("lat"),attrs.get("lng")
+        if (lat is None) != (lng is None): raise serializers.ValidationError("Informe latitude e longitude juntas.")
+        if lat is not None and not (-90<=lat<=90 and -180<=lng<=180): raise serializers.ValidationError("Coordenadas inválidas.")
+        return attrs
 class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model=TripEvent; fields=["id","trip","kind","city","note","occurred_at","lat","lng"]; read_only_fields=["id","trip"]
+    def validate(self,attrs):
+        lat,lng=attrs.get("lat"),attrs.get("lng")
+        if (lat is None) != (lng is None): raise serializers.ValidationError("Informe latitude e longitude juntas.")
+        if lat is not None and not (-90<=lat<=90 and -180<=lng<=180): raise serializers.ValidationError("Coordenadas inválidas.")
+        return attrs
 
 def _trip_for_user(request,pk):
     trip=get_object_or_404(Trip.objects.select_related("employee","vehicle"),pk=pk)
@@ -34,6 +44,10 @@ def trip_expenses(request,pk):
     trip=_trip_for_user(request,pk)
     if not trip: return Response({"detail":"Sem permissão."},status=403)
     if request.method=="GET": return Response(ExpenseSerializer(trip.expenses.all(),many=True).data)
+    sync_id=request.data.get("client_sync_id")
+    if sync_id:
+        existing=trip.expenses.filter(client_sync_id=sync_id).first()
+        if existing: return Response(ExpenseSerializer(existing).data)
     ser=ExpenseSerializer(data=request.data); ser.is_valid(raise_exception=True)
     exp=ser.save(trip=trip,created_by=request.user)
     record_audit(request.user,"TRIP_EXPENSE_CREATED","TripExpense",exp.id,{"trip_id":trip.id,"category":exp.category,"amount":str(exp.amount)})

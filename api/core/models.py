@@ -381,6 +381,8 @@ class TripExpense(models.Model):
     city=models.CharField(max_length=120,blank=True,default="")
     description=models.CharField(max_length=200,blank=True,default="")
     amount=models.DecimalField(max_digits=12,decimal_places=2)
+    lat=models.FloatField(null=True,blank=True); lng=models.FloatField(null=True,blank=True)
+    client_sync_id=models.CharField(max_length=80,unique=True,null=True,blank=True,db_index=True)
     occurred_at=models.DateTimeField(default=timezone.now)
     created_by=models.ForeignKey(Employee,on_delete=models.SET_NULL,null=True,blank=True,related_name="trip_expenses")
     class Meta: ordering=["occurred_at"]

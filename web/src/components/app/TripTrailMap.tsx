@@ -1,115 +1,22 @@
-import type { TripGpsPointDto } from "@/lib/app-api";
-
-export function TripTrailMap({
-  points,
-  tripId,
-}: {
-  points: TripGpsPointDto[];
-  tripId: number;
-}) {
-  if (points.length === 0) {
-    return (
-      <div className="abba-state abba-state--dark">
-        <span className="abba-state__eyebrow">Trilha GPS · Viagem #{tripId}</span>
-        <p className="abba-state__desc">
-          Nenhum ponto GPS registrado nesta viagem (operação sem sinal ou perfil
-          sem rastreamento).
-        </p>
-      </div>
-    );
-  }
-
-  const lats = points.map((p) => p.lat);
-  const lngs = points.map((p) => p.lng);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLng = Math.min(...lngs);
-  const maxLng = Math.max(...lngs);
-
-  const spanLat = Math.max(maxLat - minLat, 0.002);
-  const spanLng = Math.max(maxLng - minLng, 0.002);
-
-  const W = 760;
-  const H = 240;
-  const PAD = 36;
-
-  const projected = points.map((p) => {
-    const x = PAD + ((p.lng - minLng) / spanLng) * (W - PAD * 2);
-    const y = H - PAD - ((p.lat - minLat) / spanLat) * (H - PAD * 2);
-    return { ...p, x, y };
-  });
-
-  const polyline = projected.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-  const first = projected[0];
-  const last = projected[projected.length - 1];
-
-  return (
-    <div className="a2-card" style={{ display: "grid", gap: "10px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-        <span className="a2-metric-label">
-          Mapa da trilha GPS · Viagem #{tripId} ({points.length} pontos)
-        </span>
-        <a
-          href={`https://www.google.com/maps/search/?api=1&query=${last.lat},${last.lng}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ fontSize: "12px", color: "var(--abba-yellow)", fontWeight: 700, textDecoration: "underline" }}
-        >
-          Abrir último ponto no Google Maps ↗
-        </a>
-      </div>
-
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        role="img"
-        aria-label={`Trilha GPS da viagem ${tripId} com ${points.length} pontos`}
-        style={{
-          width: "100%",
-          maxHeight: "280px",
-          height: "auto",
-          borderRadius: "10px",
-          backgroundColor: "#07162A",
-          border: "1px solid var(--abba-navy-border)",
-        }}
-      >
-        {projected.length >= 2 ? (
-          <polyline
-            points={polyline}
-            fill="none"
-            stroke="#FFD400"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ) : null}
-
-        {projected.map((p, idx) => (
-          <g key={p.id}>
-            {p.is_mock_suspected ? (
-              <circle cx={p.x} cy={p.y} r="10" fill="none" stroke="#E74C3C" strokeWidth="2" />
-            ) : null}
-            <circle
-              cx={p.x}
-              cy={p.y}
-              r={idx === 0 || idx === projected.length - 1 ? 6 : 3.5}
-              fill={
-                idx === 0
-                  ? "#2ECC71"
-                  : idx === projected.length - 1
-                    ? "#FFD400"
-                    : "#3BA6E8"
-              }
-            />
-          </g>
-        ))}
-
-        <text x="12" y="18" fill="#B9D7F5" fontFamily="ui-monospace, monospace" fontSize="12">
-          Início: {first.lat.toFixed(4)}, {first.lng.toFixed(4)}
-        </text>
-        <text x="12" y={H - 10} fill="#FFD400" fontFamily="ui-monospace, monospace" fontSize="12">
-          Último: {last.lat.toFixed(4)}, {last.lng.toFixed(4)}
-        </text>
-      </svg>
-    </div>
-  );
+"use client";
+import { useEffect, useRef, useState } from "react";
+import type { TripExpenseDto, TripEventDto, TripGpsPointDto } from "@/lib/app-api";
+import { OSM_ATTRIBUTION, OSM_TILE_URL, sampleTrail, trailBounds, validMapPoint } from "@/lib/map-trail";
+export function TripTrailMap({points,tripId,expenses=[],events=[]}:{points:TripGpsPointDto[];tripId:number;expenses?:TripExpenseDto[];events?:TripEventDto[]}){
+ const ref=useRef<HTMLDivElement|null>(null); const [failed,setFailed]=useState(false);
+ const clean=sampleTrail(points); const markers=[...expenses.filter(validMapPoint).map(e=>({lat:e.lat!,lng:e.lng!,label:`${e.category==="PEDAGIO"?"Pedágio":"Despesa"} · ${e.city||"sem cidade"} · R$ ${e.amount}`})),...events.filter(validMapPoint).map(e=>({lat:e.lat!,lng:e.lng!,label:`${e.kind} · ${e.city||e.note||"checkpoint"}`}))];
+ useEffect(()=>{ if(!ref.current||(!clean.length&&!markers.length)) return; let map:import("leaflet").Map|undefined; let cancelled=false;
+  import("leaflet").then(L=>{ if(cancelled||!ref.current) return; const bounds=trailBounds([...clean,...markers]); if(!bounds) return;
+   map=L.map(ref.current,{scrollWheelZoom:false,attributionControl:true}); const leafletMap=map;
+   L.tileLayer(OSM_TILE_URL,{maxZoom:19,attribution:OSM_ATTRIBUTION}).on("tileerror",()=>setFailed(true)).addTo(leafletMap);
+   if(clean.length>1) L.polyline(clean.map(p=>[p.lat,p.lng] as [number,number]),{color:"#FFD400",weight:5}).addTo(leafletMap);
+   clean.forEach((p,i)=>{ if(p.is_mock_suspected) L.circleMarker([p.lat,p.lng],{radius:11,color:"#E74C3C",fillOpacity:0}).addTo(leafletMap).bindPopup(Object.assign(document.createElement("span"),{textContent:"GPS suspeito de simulação"})); if(i===0||i===clean.length-1) L.circleMarker([p.lat,p.lng],{radius:8,color:"#07162A",fillColor:i===0?"#2ECC71":"#FFD400",fillOpacity:1}).addTo(leafletMap).bindPopup(Object.assign(document.createElement("span"),{textContent:i===0?"Início da trilha":"Último ponto GPS"})); });
+   markers.forEach(m=>L.circleMarker([m.lat,m.lng],{radius:7,color:"#fff",fillColor:"#E74C3C",fillOpacity:1}).addTo(leafletMap).bindPopup(Object.assign(document.createElement("span"),{textContent:m.label})));
+   leafletMap.fitBounds(bounds,{padding:[24,24],maxZoom:15});
+  }).catch(()=>setFailed(true));
+  return ()=>{cancelled=true; map?.remove();};
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[tripId,points.length,expenses.length,events.length]);
+ if(!clean.length&&!markers.length) return <div className="abba-state abba-state--dark"><span className="abba-state__eyebrow">Mapa da rota · Viagem #{tripId}</span><p className="abba-state__desc">Sem GPS ainda. Registre pedágio/despesa e cidade manualmente; quando houver ponto, o mapa OpenStreetMap aparece aqui.</p></div>;
+ return <section className="a2-card rota-glass" style={{display:"grid",gap:10}} aria-label={`Mapa OpenStreetMap da viagem ${tripId}`}><div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong>Mapa da rota</strong><span>{clean.length} ponto(s) · {markers.length} marcador(es)</span></div><div ref={ref} style={{height:320,borderRadius:16,overflow:"hidden",background:"#dbe7ef"}} />{failed?<><p role="status">Mapa sem carregar agora (offline/tiles). Registros continuam salvos.</p><ul>{markers.map((m,i)=><li key={i}>{m.label}</li>)}</ul></>:null}<p style={{fontSize:12,opacity:.85}}>GPS só durante jornada consentida. Pedágios/despesas aparecem quando registrados com localização.</p></section>;
 }
