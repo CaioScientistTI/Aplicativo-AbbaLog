@@ -325,13 +325,18 @@ export function EmployeeAppShell() {
         const res = await apiRequest<{
           employee: EmployeeDto;
           message: string;
+          token: string;
+          expires_at: string;
         }>("/auth/register/", {
           method: "POST",
           body: { name, role, pin },
           token: null,
         });
+        const newSession: StoredSession = { token: res.token, expiresAt: res.expires_at, employee: res.employee };
+        saveStoredSession(newSession);
+        setSession(newSession);
         setAuthInfo(res.message);
-        setAuthMode("login");
+        await refreshOperationalData(res.token);
       } else if (authMode === "bootstrap") {
         const res = await apiRequest<{
           employee: EmployeeDto;
@@ -849,7 +854,7 @@ export function EmployeeAppShell() {
 
               <Button type="submit" variant="a2-primary" fullWidth loading={authLoading} arrow>
                 {authMode === "register"
-                  ? "Enviar cadastro operacional"
+                  ? "Criar conta e entrar"
                   : authMode === "bootstrap"
                     ? "Provisionar Gestor inicial"
                     : "Entrar no aplicativo"}
@@ -857,9 +862,9 @@ export function EmployeeAppShell() {
             </form>
 
             <p style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.75)", lineHeight: 1.5 }}>
-              PIN com hash criptográfico e proteção contra tentativas excessivas. Cadastros nunca concedem Gestor e exigem aprovação manual. Ao enviar, seus dados são usados só para acesso e operação, conforme a <Link href="/privacidade" style={{color:"var(--abba-yellow)",fontWeight:700}}>Política de Privacidade</Link>.
+              PIN com hash criptográfico e proteção contra tentativas excessivas. Cadastro comum entra automaticamente e nunca concede Gestor; a gestão pode bloquear ou excluir acesso suspeito. Ao enviar, seus dados são usados só para acesso e operação, conforme a <Link href="/privacidade" style={{color:"var(--abba-yellow)",fontWeight:700}}>Política de Privacidade</Link>.
             </p>
-            <details><summary style={{cursor:"pointer",color:"var(--abba-yellow)",fontWeight:700}}>Esqueci meu PIN ou meu cadastro está pendente</summary><p style={{fontSize:"12px",lineHeight:1.5,color:"rgba(255,255,255,0.82)"}}>Por segurança, a recuperação é assistida pela gestão e não confirma se uma conta existe. Não envie seu PIN. <a href={`https://wa.me/${SITE_CONFIG.getWhatsappPrimaryDigits()}?text=${encodeURIComponent("Olá, preciso de ajuda com acesso ao app da equipe Abba Log.")}`} target="_blank" rel="noopener noreferrer" style={{color:"var(--abba-yellow)",fontWeight:700}}>Pedir ajuda no WhatsApp</a>.</p></details>
+            <details><summary style={{cursor:"pointer",color:"var(--abba-yellow)",fontWeight:700}}>Esqueci meu PIN ou preciso de ajuda</summary><p style={{fontSize:"12px",lineHeight:1.5,color:"rgba(255,255,255,0.82)"}}>Por segurança, a recuperação é assistida pela gestão e não confirma se uma conta existe. Não envie seu PIN. <a href={`https://wa.me/${SITE_CONFIG.getWhatsappPrimaryDigits()}?text=${encodeURIComponent("Olá, preciso de ajuda com acesso ao app da equipe Abba Log.")}`} target="_blank" rel="noopener noreferrer" style={{color:"var(--abba-yellow)",fontWeight:700}}>Pedir ajuda no WhatsApp</a>.</p></details>
           </div>
 
           <PwaInstallCard />

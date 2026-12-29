@@ -6,6 +6,7 @@ from .accounts import (
     auth_register,
     auth_sessions_list,
     auth_sessions_revoke_all,
+    employee_detail,
     employee_update,
     employees_list,
 )
@@ -40,6 +41,7 @@ __all__ = [
     "auth_register",
     "auth_sessions_list",
     "auth_sessions_revoke_all",
+    "employee_detail",
     "employee_update",
     "employees_list",
     "health",

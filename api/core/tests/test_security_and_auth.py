@@ -22,6 +22,32 @@ class SecurityAndAuthTests(TestCase):
         self.assertEqual(res.status_code, 403)
         self.assertFalse(Employee.objects.filter(role=Employee.Role.GESTOR).exists())
 
+    def test_public_register_auto_approves_common_role_and_logs_in(self):
+        res = self.client.post("/api/v1/auth/register/", {"name":"Novo Motorista","role":"MOTORISTA","pin":"1357"}, content_type="application/json")
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.json()["employee"]["approval_status"], "APROVADO")
+        self.assertIn("token", res.json())
+        self.assertEqual(self.client.get("/api/v1/auth/me/", **auth_headers(res.json()["token"])).status_code, 200)
+        self.assertTrue(AuditLog.objects.filter(action="EMPLOYEE_REGISTERED_AUTO_APPROVED").exists())
+
+    @override_settings(REGISTER_RATE_LIMIT_MAX=2)
+    def test_public_register_rate_limit(self):
+        for i in range(2):
+            self.assertEqual(self.client.post("/api/v1/auth/register/", {"name":f"Pessoa {i}","role":"AJUDANTE","pin":"1357"}, content_type="application/json").status_code, 201)
+        blocked = self.client.post("/api/v1/auth/register/", {"name":"Pessoa Extra","role":"AJUDANTE","pin":"1357"}, content_type="application/json")
+        self.assertEqual(blocked.status_code, 429)
+
+    def test_gestor_can_delete_suspect_access_and_revoke_sessions(self):
+        _, gestor_token = bootstrap_test_gestor(self.client)
+        reg = self.client.post("/api/v1/auth/register/", {"name":"Suspeito Teste","role":"ESCRITORIO","pin":"1357"}, content_type="application/json").json()
+        denied = self.client.delete(f"/api/v1/employees/{reg['employee']['id']}/", **auth_headers(reg["token"]))
+        self.assertEqual(denied.status_code, 403)
+        deleted = self.client.delete(f"/api/v1/employees/{reg['employee']['id']}/", **auth_headers(gestor_token))
+        self.assertEqual(deleted.status_code, 200)
+        self.assertFalse(Employee.objects.filter(pk=reg["employee"]["id"]).exists())
+        self.assertEqual(self.client.get("/api/v1/auth/me/", **auth_headers(reg["token"])).status_code, 401)
+        self.assertTrue(AuditLog.objects.filter(action="EMPLOYEE_ACCESS_DELETED").exists())
+
     def test_bootstrap_gestor_requires_secret_is_one_time_and_audited(self):
         # 1. Sem GESTOR_BOOTSTRAP_CODE configurado -> 403
         with override_settings(GESTOR_BOOTSTRAP_CODE=""):
@@ -118,7 +144,7 @@ class SecurityAndAuthTests(TestCase):
 
         list_res = self.client.get("/api/v1/auth/sessions/", **auth_headers(tok1))
         self.assertEqual(list_res.status_code, 200)
-        self.assertEqual(len(list_res.json()), 2)
+        self.assertEqual(len(list_res.json()), 3)
 
         # Motorista/escritorio nao pode revogar sessao de terceiros
         forbid = self.client.post(
@@ -137,7 +163,7 @@ class SecurityAndAuthTests(TestCase):
             **auth_headers(tok1),
         )
         self.assertEqual(rev.status_code, 200)
-        self.assertEqual(rev.json()["revoked_count"], 2)
+        self.assertEqual(rev.json()["revoked_count"], 3)
 
         # Ambos os tokens deixam de funcionar imediatamente
         self.assertEqual(self.client.get("/api/v1/auth/me/", **auth_headers(tok1)).status_code, 401)

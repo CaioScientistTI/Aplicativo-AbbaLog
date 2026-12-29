@@ -22,6 +22,7 @@ from core.services import (
     BootstrapAlreadyCompletedError,
     bootstrap_initial_gestor,
     check_rate_limit,
+    consume_register_rate_limit,
     extract_origin_fingerprint,
     record_audit,
     register_failed_attempt,
@@ -42,8 +43,8 @@ def _too_many_requests_response(retry_after: int, detail: str) -> Response:
 @permission_classes([AllowAny])
 def auth_register(request):
     """
-    Cadastro publico de funcionarios operacionais (MOTORISTA, AJUDANTE, ESCRITORIO).
-    NUNCA permite escolher perfil privilegiado GESTOR nem auto-aprovacao.
+    Cadastro publico operacional com aprovacao automatica e login imediato.
+    NUNCA permite perfil GESTOR; gestor pode bloquear, revogar ou excluir depois.
     """
     if str(request.data.get("role", "")).upper() == Employee.Role.GESTOR:
         return Response(
@@ -56,6 +57,10 @@ def auth_register(request):
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    allowed, retry_after = consume_register_rate_limit(request)
+    if not allowed:
+        record_audit(None, "REGISTER_RATE_LIMITED", "Security", extract_origin_fingerprint(request), {"retry_after_seconds": retry_after})
+        return _too_many_requests_response(retry_after, "Muitos cadastros desta origem. Tente novamente mais tarde.")
     ser = EmployeeRegisterSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
     name = ser.validated_data["name"]
@@ -73,14 +78,15 @@ def auth_register(request):
         emp = Employee(
             name=name,
             role=role,
-            approval_status=Employee.ApprovalStatus.PENDENTE,
+            approval_status=Employee.ApprovalStatus.APROVADO,
         )
         emp.set_pin(pin)
         emp.save()
 
+        session, raw_token = EmployeeSession.issue_for(emp, request.META.get("HTTP_USER_AGENT", ""))
         record_audit(
             emp,
-            "EMPLOYEE_REGISTERED",
+            "EMPLOYEE_REGISTERED_AUTO_APPROVED",
             "Employee",
             emp.id,
             {"role": emp.role, "approval_status": emp.approval_status},
@@ -89,7 +95,9 @@ def auth_register(request):
     return Response(
         {
             "employee": EmployeeSerializer(emp).data,
-            "message": "Cadastro enviado. Aguarde a aprovação do gestor para acessar.",
+            "token": raw_token,
+            "expires_at": session.expires_at.isoformat(),
+            "message": "Cadastro criado. Você já está dentro do aplicativo.",
         },
         status=status.HTTP_201_CREATED,
     )
@@ -356,3 +364,32 @@ def employee_update(request, pk: int):
             },
         )
     return Response(EmployeeSerializer(emp).data)
+
+
+@api_view(["DELETE"])
+@permission_classes([IsGestor])
+def employee_delete(request, pk: int):
+    """Gestor exclui acesso suspeito; com histórico, anonimiza e bloqueia preservando auditoria."""
+    with transaction.atomic():
+        emp = get_object_or_404(Employee.objects.select_for_update(), pk=pk)
+        if emp.id == request.user.id or emp.role == Employee.Role.GESTOR:
+            return Response({"detail": "Gestor não pode ser excluído por esta ação."}, status=status.HTTP_403_FORBIDDEN)
+        revoked = emp.sessions.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
+        has_history = emp.trips.exists()
+        record_audit(request.user, "EMPLOYEE_ACCESS_DELETED", "Employee", emp.id, {"revoked_sessions": revoked, "anonymized": has_history, "role": emp.role})
+        if has_history:
+            emp.name = f"Usuário removido #{emp.id}"
+            emp.approval_status = Employee.ApprovalStatus.BLOQUEADO
+            emp.set_pin("00000000")
+            emp.save(update_fields=["name", "normalized_name", "approval_status", "pin_hash", "updated_at"])
+            return Response({"status": "deleted", "employee_id": pk, "anonymized": True})
+        emp.delete()
+    return Response({"status": "deleted", "employee_id": pk, "anonymized": False})
+
+
+@api_view(["PATCH", "DELETE"])
+@permission_classes([IsGestor])
+def employee_detail(request, pk: int):
+    if request.method == "DELETE":
+        return employee_delete(request._request, pk)
+    return employee_update(request._request, pk)

@@ -224,6 +224,18 @@ export function GestorDashboard() {
     }
   }
 
+  async function handleDeleteEmployee(empId: number, empName: string) {
+    if (!window.confirm(`Excluir o acesso de ${empName}? Sessões serão revogadas.`)) return;
+    setFeedback(null);
+    try {
+      await apiRequest(`/employees/${empId}/`, { method: "DELETE", token });
+      setFeedback({ kind: "ok", text: `Acesso de ${empName} excluído e auditado.` });
+      await loadAll(token);
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao excluir acesso." });
+    }
+  }
+
   async function handleAckAlert(alertId: number) {
     try {
       await apiRequest(`/alerts/${alertId}/ack/`, { method: "POST", token });
@@ -815,7 +827,7 @@ export function GestorDashboard() {
         {!loading && tab === "equipe" ? (
           <section style={{ display: "grid", gap: "12px" }}>
             <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
-              Aprovação de acessos e permissões da equipe
+              Equipe e segurança de acessos
             </h2>
             {employees.map((emp) => (
               <div
@@ -868,6 +880,11 @@ export function GestorDashboard() {
                       onClick={() => void handleRevokeEmployeeSessions(emp.id, emp.name)}
                     >
                       Revogar sessões
+                    </Button>
+                  ) : null}
+                  {emp.role !== "GESTOR" && emp.id !== session.employee.id ? (
+                    <Button variant="a2-stop" style={{ padding: "7px 12px", fontSize: "12px" }} onClick={() => void handleDeleteEmployee(emp.id, emp.name)}>
+                      Excluir acesso
                     </Button>
                   ) : null}
                   {emp.approval_status !== "BLOQUEADO" && emp.id !== session.employee.id ? (

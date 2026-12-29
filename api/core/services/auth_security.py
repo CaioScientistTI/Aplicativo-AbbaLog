@@ -134,6 +134,27 @@ def consume_public_lead_rate_limit(request) -> tuple[bool, int]:
     return True, 0
 
 
+def consume_register_rate_limit(request) -> tuple[bool, int]:
+    """Limita criação automática de contas por origem (anti-abuso)."""
+    origin_key = f"register_orig:{extract_origin_fingerprint(request)}"
+    max_registers = getattr(settings, "REGISTER_RATE_LIMIT_MAX", 5)
+    allowed, retry_after = check_rate_limit(origin_key)
+    if not allowed:
+        return False, retry_after
+    now = timezone.now(); window_start = now - timedelta(minutes=60)
+    with transaction.atomic():
+        tracker, _ = LoginAttemptTracker.objects.select_for_update().get_or_create(key=origin_key, defaults={"scope":"register","failed_count":0,"first_failed_at":now})
+        if tracker.first_failed_at is None or tracker.first_failed_at < window_start:
+            tracker.failed_count=0; tracker.first_failed_at=now; tracker.locked_until=None
+        tracker.failed_count += 1; tracker.last_failed_at = now
+        if tracker.failed_count > max_registers:
+            tracker.locked_until = now + timedelta(minutes=60)
+            tracker.save(update_fields=["failed_count","first_failed_at","last_failed_at","locked_until","updated_at"])
+            return False, 3600
+        tracker.save(update_fields=["failed_count","first_failed_at","last_failed_at","locked_until","updated_at"])
+    return True, 0
+
+
 class BootstrapAlreadyCompletedError(Exception):
     pass
 

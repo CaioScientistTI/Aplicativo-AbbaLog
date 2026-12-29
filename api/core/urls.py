@@ -22,7 +22,7 @@ urlpatterns = [
     ),
     # Gestao de funcionarios, frota, tarifas, regioes e limites
     path("employees/", views.employees_list, name="employees-list"),
-    path("employees/<int:pk>/", views.employee_update, name="employee-update"),
+    path("employees/<int:pk>/", views.employee_detail, name="employee-update"),
     path("vehicles/", views.vehicles_collection, name="vehicles-collection"),
     path("vehicles/<int:pk>/", views.vehicle_detail, name="vehicle-detail"),
     path("tariffs/", views.tariffs_collection, name="tariffs-collection"),
