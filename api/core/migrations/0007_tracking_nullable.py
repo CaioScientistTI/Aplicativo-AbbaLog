@@ -7,6 +7,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name="trip",
             name="tracking_code",
-            field=models.CharField(blank=True, db_index=True, default=None, max_length=40, null=True, unique=True),
+            field=models.CharField(blank=True, default=None, max_length=40, null=True, unique=True),
         ),
     ]

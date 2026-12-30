@@ -19,9 +19,9 @@ class Migration(migrations.Migration):
         migrations.AddField(model_name="lead", name="assigned_to", field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name="assigned_leads", to="core.employee")),
         migrations.AddField(model_name="trip", name="revenue_amount", field=models.DecimalField(blank=True, decimal_places=2, max_digits=12, null=True)),
         migrations.AddField(model_name="trip", name="lead", field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name="trips", to="core.lead")),
-        migrations.AddField(model_name="trip", name="tracking_code", field=models.CharField(blank=True, db_index=True, default=None, max_length=40, null=True)),
+        migrations.AddField(model_name="trip", name="tracking_code", field=models.CharField(blank=True, default=None, max_length=40, null=True)),
         migrations.RunPython(fill_tracking, migrations.RunPython.noop),
-        migrations.AlterField(model_name="trip", name="tracking_code", field=models.CharField(blank=True, db_index=True, default=None, max_length=40, null=True, unique=True)),
+        migrations.AlterField(model_name="trip", name="tracking_code", field=models.CharField(blank=True, default=None, max_length=40, null=True, unique=True)),
         migrations.AlterField(model_name="tripphoto", name="kind", field=models.CharField(choices=[("SELFIE_INICIO", "Selfie início"), ("SELFIE_FIM", "Selfie fim"), ("OCORRENCIA", "Ocorrência"), ("SERVICO", "Serviço"), ("ENTREGA", "Entrega")], max_length=20)),
         migrations.CreateModel(name="DeliveryProof", fields=[
             ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),

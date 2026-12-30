@@ -342,7 +342,7 @@ class Trip(models.Model):
     occurrences = models.TextField(blank=True, default="")
     revenue_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     lead = models.ForeignKey("Lead", on_delete=models.SET_NULL, null=True, blank=True, related_name="trips")
-    tracking_code = models.CharField(max_length=40, unique=True, db_index=True, blank=True, null=True, default=None)
+    tracking_code = models.CharField(max_length=40, unique=True, blank=True, null=True, default=None)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
