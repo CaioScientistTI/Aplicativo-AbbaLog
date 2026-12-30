@@ -41,7 +41,10 @@ export const SITE_CONFIG = {
   neighborhood: "Terminal Intermodal de Cargas (TIC)",
   city: "Campinas",
   state: "SP",
+  postalCode: "13069-129",
   country: "BR",
+  // Coordenadas públicas da base no TIC (conferir no Perfil da Empresa antes de mudar).
+  geo: { latitude: -22.844535, longitude: -47.15528 },
   hours: "24 horas por dia",
   coverage: "Todo o Brasil",
   emails: ["abbalogistica@gmail.com", "abbalogcomercial1@gmail.com"] as const,
