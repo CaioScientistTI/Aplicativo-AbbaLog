@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BrandLogo } from "@/components/design-system/BrandLogo";
 import { Button } from "@/components/design-system/Button";
@@ -113,82 +113,137 @@ export function GestorDashboard() {
 
   const [filterPlate, setFilterPlate] = useState("");
   const [filterCustomer, setFilterCustomer] = useState("");
+  const loadedTabsRef = useRef<Set<GestorTab>>(new Set());
+  const inFlightRequestsRef = useRef(0);
+  const [alertsTabLoaded, setAlertsTabLoaded] = useState(false);
+  const [tripsTabLoaded, setTripsTabLoaded] = useState(false);
 
-  const loadAll = useCallback(async (token: string) => {
-    setLoading(true);
-    try {
-      const [
-        leadsData,
-        tripsData,
-        alertsData,
-        empData,
-        vehData,
-        tarData,
-        regData,
-        cfgData,
-        auditData,
-        repData,
-        kpiData,
-        routeBiData,
-        notifData,
-      ] = await Promise.all([
-        apiRequest<LeadDto[]>("/leads/", { token }),
-        apiRequest<TripDto[]>("/trips/", { token }),
-        apiRequest<AlertDto[]>("/alerts/", { token }),
-        apiRequest<EmployeeDto[]>("/employees/", { token }),
-        apiRequest<VehicleDto[]>("/vehicles/", { token }),
-        apiRequest<TariffRateDto[]>("/tariffs/", { token }),
-        apiRequest<OperationRegionDto[]>("/regions/", { token }),
-        apiRequest<OperationalSettingsDto>("/settings/", { token }),
-        apiRequest<AuditLogDto[]>("/audit/", { token }),
-        apiRequest<CostReportDto>("/reports/costs/", { token }),
-        apiRequest<KpisDto>("/reports/kpis/", { token }).then((d) => { setKpiFailed(false); return d; }).catch(() => { setKpiFailed(true); return null; }),
-        apiRequest<RouteBiDto>("/reports/route-intelligence/?period=month", { token }).catch(() => null),
-        apiRequest<{ items: NotificationDto[]; unread: number }>("/notifications/", { token }).catch(() => ({ items: [], unread: 0 })),
-      ]);
-      setLeads(leadsData);
-      setNotifications(notifData.items);
-      setTrips(tripsData);
-      setAlerts(alertsData);
-      setEmployees(empData);
-      setVehicles(vehData);
-      setTariffs(tarData);
-      setRegions(regData);
-      setSettings(cfgData);
-      setAuditLogs(auditData);
-      setReport(repData);
-      setKpis(kpiData);
-      setRouteBi(routeBiData);
-      setLoadError(null);
-      setHasLoaded(true);
-      setLoadedAt(new Date().toISOString());
-      setRevealedPhones({});
-      if (tripsData.length > 0) {
-        setSelectedTripId((prev) => prev ?? tripsData[0].id);
+  const loadTab = useCallback(
+    async (
+      targetTab: GestorTab,
+      authToken: string,
+      options?: { includeCore?: boolean; force?: boolean }
+    ) => {
+      const includeCore = Boolean(options?.includeCore);
+      const force = Boolean(options?.force);
+      const needTabFetch =
+        force ||
+        (!loadedTabsRef.current.has(targetTab) &&
+          targetTab !== "leads" &&
+          targetTab !== "equipe");
+
+      if (!includeCore && !needTabFetch) return;
+
+      inFlightRequestsRef.current += 1;
+      setLoading(true);
+      try {
+        const tasks: Promise<void>[] = [];
+
+        if (includeCore) {
+          tasks.push(
+            apiRequest<LeadDto[]>("/leads/", { token: authToken }).then((d) => setLeads(d)),
+            apiRequest<EmployeeDto[]>("/employees/", { token: authToken }).then((d) => setEmployees(d)),
+            apiRequest<KpisDto>("/reports/kpis/", { token: authToken })
+              .then((d) => {
+                setKpiFailed(false);
+                setKpis(d);
+              })
+              .catch(() => {
+                setKpiFailed(true);
+                setKpis(null);
+              }),
+            apiRequest<{ items: NotificationDto[]; unread: number }>("/notifications/", { token: authToken })
+              .then((d) => setNotifications(d.items))
+              .catch(() => setNotifications([]))
+          );
+        }
+
+        if (needTabFetch) {
+          if (targetTab === "viagens") {
+            tasks.push(
+              apiRequest<TripDto[]>("/trips/", { token: authToken }).then((tripsData) => {
+                setTrips(tripsData);
+                setTripsTabLoaded(true);
+                if (tripsData.length > 0) {
+                  setSelectedTripId((prev) => prev ?? tripsData[0].id);
+                }
+              })
+            );
+          } else if (targetTab === "alertas") {
+            tasks.push(
+              apiRequest<AlertDto[]>("/alerts/", { token: authToken }).then((d) => {
+                setAlerts(d);
+                setAlertsTabLoaded(true);
+              })
+            );
+          } else if (targetTab === "cadastros") {
+            tasks.push(
+              apiRequest<VehicleDto[]>("/vehicles/", { token: authToken }).then((d) => setVehicles(d)),
+              apiRequest<TariffRateDto[]>("/tariffs/", { token: authToken }).then((d) => setTariffs(d)),
+              apiRequest<OperationRegionDto[]>("/regions/", { token: authToken }).then((d) => setRegions(d)),
+              apiRequest<OperationalSettingsDto>("/settings/", { token: authToken }).then((d) => setSettings(d))
+            );
+          } else if (targetTab === "relatorios") {
+            tasks.push(
+              apiRequest<CostReportDto>("/reports/costs/", { token: authToken }).then((d) => setReport(d)),
+              apiRequest<RouteBiDto>("/reports/route-intelligence/?period=month", { token: authToken })
+                .then((d) => setRouteBi(d))
+                .catch(() => setRouteBi(null)),
+              apiRequest<AuditLogDto[]>("/audit/", { token: authToken }).then((d) => setAuditLogs(d))
+            );
+          }
+        }
+
+        await Promise.all(tasks);
+        if (includeCore) {
+          loadedTabsRef.current.add("leads");
+          loadedTabsRef.current.add("equipe");
+        }
+        if (needTabFetch) {
+          loadedTabsRef.current.add(targetTab);
+        }
+        setLoadError(null);
+        setHasLoaded(true);
+        setLoadedAt(new Date().toISOString());
+        if (includeCore) {
+          setRevealedPhones({});
+        }
+      } catch (err) {
+        // Erro ≠ vazio: KPIs/listas não viram zero; tela declara a falha.
+        setLoadError(err instanceof Error ? err.message : "Erro ao carregar painel do gestor.");
+        setFeedback({
+          kind: "err",
+          text: err instanceof Error ? err.message : "Erro ao carregar painel do gestor.",
+        });
+      } finally {
+        inFlightRequestsRef.current = Math.max(0, inFlightRequestsRef.current - 1);
+        if (inFlightRequestsRef.current === 0) {
+          setLoading(false);
+        }
       }
-    } catch (err) {
-      // Erro ≠ vazio: KPIs/listas não viram zero; tela declara a falha.
-      setLoadError(err instanceof Error ? err.message : "Erro ao carregar painel do gestor.");
-      setFeedback({
-        kind: "err",
-        text: err instanceof Error ? err.message : "Erro ao carregar painel do gestor.",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
+
+  const loadAll = useCallback(
+    async (authToken: string) => {
+      loadedTabsRef.current.clear();
+      await loadTab(tab, authToken, { includeCore: true, force: true });
+    },
+    [loadTab, tab]
+  );
 
   useEffect(() => {
     const saved = getStoredSession();
     queueMicrotask(() => {
       setSession(saved);
       if (saved && saved.employee.role === "GESTOR") {
-        loadAll(saved.token);
+        void loadTab("leads", saved.token, { includeCore: true, force: false });
       } else {
         setLoading(false);
       }
     });
-  }, [loadAll]);
+  }, [loadTab]);
 
   if (!session || session.employee.role !== "GESTOR") {
     return (
@@ -221,8 +276,16 @@ export function GestorDashboard() {
   }
 
   const token = session.token;
-  const openAlertsCount = alerts.filter((a) => !a.acknowledged_at).length;
+  const openAlertsCount = alertsTabLoaded
+    ? alerts.filter((a) => !a.acknowledged_at).length
+    : (kpis?.alerts_open ?? 0);
+  const tripsTabCount = tripsTabLoaded ? trips.length : (kpis?.trips_total ?? 0);
   const selectedTrip = trips.find((t) => t.id === selectedTripId) || trips[0] || null;
+
+  function selectTab(nextTab: GestorTab) {
+    setTab(nextTab);
+    void loadTab(nextTab, token);
+  }
 
   async function handleLeadStage(lead: LeadDto, stage: LeadDto["stage"]) {
     setFeedback(null);
@@ -244,7 +307,7 @@ export function GestorDashboard() {
         kind: "ok",
         text:
           stage === "qualificado"
-            ? `Lead #${lead.id} marcado como QUALIFICADO — evento lead_qualified gravado para conversão offline.`
+            ? `Lead #${lead.id} marcado como Qualificado — pronto para exportação de conversões offline.`
             : `Lead #${lead.id} atualizado para ${stage}.`,
       });
       await loadAll(token);
@@ -277,6 +340,7 @@ export function GestorDashboard() {
         token,
       });
       setRevealedPhones((prev) => ({ ...prev, [lead.id]: data.whatsapp }));
+      loadedTabsRef.current.delete("relatorios");
       setFeedback({ kind: "ok", text: `Telefone do lead #${lead.id} revelado — acesso registrado na auditoria.` });
     } catch (err) {
       setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Não foi possível revelar o telefone." });
@@ -594,23 +658,23 @@ export function GestorDashboard() {
       </header>
 
       <main className="abba-container rota-pro-main" style={{ paddingTop: "24px", paddingBottom: "48px", display: "grid", gap: "20px" }}>
-        <section className="rota-pro-hero"><div><span className="rota-kicker">Rota Viva Pro</span><h1>Operação, custo e cliente em uma só vista.</h1><p>Leads, viagens, alertas e BI com telefone oculto na tela e próximo passo claro.</p></div><div className="rota-pro-actions"><button type="button" onClick={() => setTab("viagens")}>Ver mapa</button><button type="button" onClick={() => setTab("alertas")}>Alertas ({openAlertsCount})</button><button type="button" onClick={() => setTab("relatorios")}>BI e exportação</button></div></section>
+        <section className="rota-pro-hero"><div><span className="rota-kicker">Abba Log · Gestão</span><h1>Operação, custo e cliente em uma só vista.</h1><p>Cotações, viagens, alertas e BI com telefone oculto na tela e próximo passo claro.</p></div><div className="rota-pro-actions"><button type="button" onClick={() => selectTab("viagens")}>Ver mapa</button><button type="button" onClick={() => selectTab("alertas")}>Alertas ({openAlertsCount})</button><button type="button" onClick={() => selectTab("relatorios")}>BI e exportação</button></div></section>
         {/* KPIs rápidos — cada número declara fonte, período e frescor */}
         <p role="status" style={{ margin: 0, fontSize: "12px", color: "var(--abba-on-dark-72)" }}>
-          Fonte: API Abba Log (leads, viagens, alertas e equipe) · Período: totais reais do banco (KPIs) · listas paginadas nesta tela
+          Fonte: Banco Abba Log · Abas carregadas sob demanda
           {loadedAt ? ` · Atualizado às ${new Date(loadedAt).toLocaleTimeString("pt-BR")}` : ""}
-          {" "}· Telefone de lead mascarado no servidor; revelar registra auditoria.
+          {" "}· Telefone de cliente mascarado no servidor; revelar registra auditoria.
         </p>
         {loadError ? (
           <StateCard kind="error" theme="dark" eyebrow="Falha ao carregar" title="Não foi possível buscar os dados agora" description={hasLoaded ? `${loadError} Mostrando os dados da carga anterior — podem estar desatualizados.` : `${loadError} Os números abaixo ficam como “—” até carregar: erro não é zero nem lista vazia.`} action={<Button variant="a2-primary" onClick={() => loadAll(token)}>Tentar de novo</Button>} />
         ) : null}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }} aria-busy={loading}>
           {([
-            ["Leads no funil", kpis?.leads_total, "Fonte: total real no banco · cotações do site", undefined],
-            ["Leads qualificados", kpis?.leads_qualified, "Fonte: total real com qualified_at · conversão offline", "var(--abba-yellow)"],
-            ["Viagens registradas", kpis?.trips_total, "Fonte: total real no banco · jornadas do app, GPS consentido", undefined],
-            ["Alertas abertos", kpis?.alerts_open, "Fonte: alertas sem ciência do gestor", (kpis?.alerts_open ?? 0) > 0 ? "var(--abba-danger-on-dark)" : "var(--abba-success-on-dark)"],
-            ["Aprovações pendentes", kpis?.employees_pending, "Fonte: cadastros aguardando aprovação (nunca Gestor automático)", undefined],
+            ["Cotações no funil", kpis?.leads_total, "Total real de cotações do site", undefined],
+            ["Cotações qualificadas", kpis?.leads_qualified, "Prontas para orçamento e conversão offline", "var(--abba-yellow)"],
+            ["Viagens registradas", kpis?.trips_total, "Jornadas do app com GPS consentido", undefined],
+            ["Alertas abertos", kpis?.alerts_open, "Alertas sem ciência da gestão", (kpis?.alerts_open ?? 0) > 0 ? "var(--abba-danger-on-dark)" : "var(--abba-success-on-dark)"],
+            ["Aprovações pendentes", kpis?.employees_pending, "Cadastros comuns (nunca Gestor automático)", undefined],
             ["Margem operacional", kpis ? `R$ ${(Number(kpis.revenue_total ?? 0) - Number(kpis.expenses_total ?? 0) - Number(kpis.calculated_cost_total ?? 0)).toFixed(2)}` : undefined, `Pipeline R$ ${kpis?.pipeline_estimated ?? "—"} · fechado R$ ${kpis?.closed_value_total ?? "—"} · ${kpis?.margin_formula ?? "receita − despesas − custo calculado"}`, "var(--abba-yellow)"],
           ] as const).map(([label, value, lineage, color]) => (
             <div key={label} className="a2-card">
@@ -626,11 +690,11 @@ export function GestorDashboard() {
           {(
             [
               ["leads", `Leads CRM (${leads.length})`],
-              ["viagens", `Viagens & Mapa (${trips.length})`],
+              ["viagens", `Viagens & Mapa (${tripsTabCount})`],
               ["alertas", `Alertas (${openAlertsCount})`],
               ["equipe", `Equipe (${employees.length})`],
               ["cadastros", "Cadastros & Limites"],
-              ["relatorios", "Trilha, BI, relatórios e auditoria"],
+              ["relatorios", "BI, relatórios e auditoria"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -642,7 +706,7 @@ export function GestorDashboard() {
               aria-controls={tab === id ? `gestor-panel-${id}` : undefined}
               tabIndex={tab === id ? 0 : -1}
               className={`state-pill state-pill--dark ${tab === id ? "state-pill--active" : ""}`}
-              onClick={() => setTab(id)}
+              onClick={() => selectTab(id)}
               onKeyDown={(e) => {
                 const idx = GESTOR_TABS.indexOf(id);
                 let next: GestorTab | null = null;
@@ -652,7 +716,7 @@ export function GestorDashboard() {
                 if (e.key === "End") next = GESTOR_TABS[GESTOR_TABS.length - 1];
                 if (next) {
                   e.preventDefault();
-                  setTab(next);
+                  selectTab(next);
                   document.getElementById(`gestor-tab-${next}`)?.focus();
                 }
               }}
@@ -1092,7 +1156,7 @@ export function GestorDashboard() {
           </section>
         ) : null}
 
-        {/* ABA 5: CADASTROS ([PREENCHER] CONFIGURÁVEIS PELA TELA) */}
+        {/* ABA 5: CADASTROS OPERACIONAIS CONFIGURÁVEIS PELA TELA */}
         {!loading && tab === "cadastros" ? (
           <section role="tabpanel" id="gestor-panel-cadastros" tabIndex={0} aria-labelledby="gestor-tab-cadastros" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))", gap: "16px" }}>
             {/* Frota */}
