@@ -18,6 +18,7 @@ import {
   type LeadDto,
   type LeadRevealDto,
   type OperationalSettingsDto,
+  type RouteBiDto,
   type OperationRegionDto,
   type StoredSession,
   type TariffRateDto,
@@ -43,6 +44,17 @@ const LEAD_STAGES: { value: LeadDto["stage"]; label: string }[] = [
   { value: "perdido", label: "Perdido" },
 ];
 
+const GESTOR_TABS: GestorTab[] = ["leads", "viagens", "alertas", "equipe", "cadastros", "relatorios"];
+
+/** Idade do dado mais recente em linguagem humana (frescor, não hora de carga). */
+function freshnessLabel(ageSeconds: number | null | undefined, latestDataAt?: string | null): string {
+  if (ageSeconds == null) return latestDataAt ? `dado mais recente em ${new Date(latestDataAt).toLocaleString("pt-BR")}` : "sem dado ainda";
+  if (ageSeconds < 120) return "dado mais recente agora há pouco";
+  if (ageSeconds < 3600) return `dado mais recente há ${Math.round(ageSeconds / 60)} min`;
+  if (ageSeconds < 86400) return `dado mais recente há ${Math.round(ageSeconds / 3600)} h`;
+  return `dado mais recente há ${Math.round(ageSeconds / 86400)} dia(s)`;
+}
+
 export function GestorDashboard() {
   const [session, setSession] = useState<StoredSession | null>(null);
   const [tab, setTab] = useState<GestorTab>("leads");
@@ -60,6 +72,10 @@ export function GestorDashboard() {
   const [auditLogs, setAuditLogs] = useState<AuditLogDto[]>([]);
   const [report, setReport] = useState<CostReportDto | null>(null);
   const [kpis, setKpis] = useState<KpisDto | null>(null);
+  const [routeBi, setRouteBi] = useState<RouteBiDto | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [kpiFailed, setKpiFailed] = useState(false);
 
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
   const [revealedPhones, setRevealedPhones] = useState<Record<number, string>>({});
@@ -105,6 +121,7 @@ export function GestorDashboard() {
         auditData,
         repData,
         kpiData,
+        routeBiData,
       ] = await Promise.all([
         apiRequest<LeadDto[]>("/leads/", { token }),
         apiRequest<TripDto[]>("/trips/", { token }),
@@ -116,7 +133,8 @@ export function GestorDashboard() {
         apiRequest<OperationalSettingsDto>("/settings/", { token }),
         apiRequest<AuditLogDto[]>("/audit/", { token }),
         apiRequest<CostReportDto>("/reports/costs/", { token }),
-        apiRequest<KpisDto>("/reports/kpis/", { token }).catch(() => null),
+        apiRequest<KpisDto>("/reports/kpis/", { token }).then((d) => { setKpiFailed(false); return d; }).catch(() => { setKpiFailed(true); return null; }),
+        apiRequest<RouteBiDto>("/reports/route-intelligence/?period=month", { token }).catch(() => null),
       ]);
       setLeads(leadsData);
       setTrips(tripsData);
@@ -129,12 +147,17 @@ export function GestorDashboard() {
       setAuditLogs(auditData);
       setReport(repData);
       setKpis(kpiData);
+      setRouteBi(routeBiData);
+      setLoadError(null);
+      setHasLoaded(true);
       setLoadedAt(new Date().toISOString());
       setRevealedPhones({});
       if (tripsData.length > 0) {
         setSelectedTripId((prev) => prev ?? tripsData[0].id);
       }
     } catch (err) {
+      // Erro ≠ vazio: KPIs/listas não viram zero; tela declara a falha.
+      setLoadError(err instanceof Error ? err.message : "Erro ao carregar painel do gestor.");
       setFeedback({
         kind: "err",
         text: err instanceof Error ? err.message : "Erro ao carregar painel do gestor.",
@@ -162,7 +185,7 @@ export function GestorDashboard() {
         style={{
           minHeight: "100dvh",
           backgroundColor: "var(--abba-navy-deep)",
-          color: "#fff",
+          color: "var(--abba-on-dark)",
           display: "grid",
           placeItems: "center",
           padding: "24px",
@@ -188,7 +211,6 @@ export function GestorDashboard() {
 
   const token = session.token;
   const openAlertsCount = alerts.filter((a) => !a.acknowledged_at).length;
-  const pendingEmployeesCount = employees.filter((e) => e.approval_status === "PENDENTE").length;
   const selectedTrip = trips.find((t) => t.id === selectedTripId) || trips[0] || null;
 
   async function handleLeadStage(lead: LeadDto, stage: LeadDto["stage"]) {
@@ -452,7 +474,7 @@ export function GestorDashboard() {
   }
 
   return (
-    <div style={{ minHeight: "100dvh", backgroundColor: "var(--abba-navy-deep)", color: "#fff" }}>
+    <div style={{ minHeight: "100dvh", backgroundColor: "var(--abba-navy-deep)", color: "var(--abba-on-dark)" }}>
       {/* Topo Gestor */}
       <header
         style={{
@@ -474,7 +496,7 @@ export function GestorDashboard() {
               <div style={{ fontWeight: 800, fontSize: "16px" }}>
                 Torre de Controle · Abba Log
               </div>
-              <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.72)" }}>
+              <div style={{ fontSize: "12px", color: "var(--abba-on-dark-72)" }}>
                 Logado como {session.employee.name} (GESTOR)
               </div>
             </div>
@@ -511,23 +533,26 @@ export function GestorDashboard() {
       <main className="abba-container rota-pro-main" style={{ paddingTop: "24px", paddingBottom: "48px", display: "grid", gap: "20px" }}>
         <section className="rota-pro-hero"><div><span className="rota-kicker">Rota Viva Pro</span><h1>Operação, custo e cliente em uma só vista.</h1><p>Leads, viagens, alertas e BI com telefone oculto na tela e próximo passo claro.</p></div><div className="rota-pro-actions"><button type="button" onClick={() => setTab("viagens")}>Ver mapa</button><button type="button" onClick={() => setTab("alertas")}>Alertas ({openAlertsCount})</button><button type="button" onClick={() => setTab("relatorios")}>BI e exportação</button></div></section>
         {/* KPIs rápidos — cada número declara fonte, período e frescor */}
-        <p role="status" style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.72)" }}>
+        <p role="status" style={{ margin: 0, fontSize: "12px", color: "var(--abba-on-dark-72)" }}>
           Fonte: API Abba Log (leads, viagens, alertas e equipe) · Período: totais reais do banco (KPIs) · listas paginadas nesta tela
           {loadedAt ? ` · Atualizado às ${new Date(loadedAt).toLocaleTimeString("pt-BR")}` : ""}
           {" "}· Telefone de lead mascarado no servidor; revelar registra auditoria.
         </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }}>
+        {loadError ? (
+          <StateCard kind="error" theme="dark" eyebrow="Falha ao carregar" title="Não foi possível buscar os dados agora" description={hasLoaded ? `${loadError} Mostrando os dados da carga anterior — podem estar desatualizados.` : `${loadError} Os números abaixo ficam como “—” até carregar: erro não é zero nem lista vazia.`} action={<Button variant="a2-primary" onClick={() => loadAll(token)}>Tentar de novo</Button>} />
+        ) : null}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }} aria-busy={loading}>
           {([
-            ["Leads no funil", kpis?.leads_total ?? leads.length, "Fonte: total real no banco · cotações do site", undefined],
-            ["Leads qualificados", kpis?.leads_qualified ?? leads.filter((l) => l.qualified_at).length, "Fonte: total real com qualified_at · conversão offline", "var(--abba-yellow)"],
-            ["Viagens registradas", kpis?.trips_total ?? trips.length, "Fonte: total real no banco · jornadas do app, GPS consentido", undefined],
-            ["Alertas abertos", kpis?.alerts_open ?? openAlertsCount, "Fonte: alertas sem ciência do gestor", openAlertsCount > 0 ? "#ffb3ab" : "#8ef0c0"],
-            ["Aprovações pendentes", kpis?.employees_pending ?? pendingEmployeesCount, "Fonte: cadastros aguardando aprovação (nunca Gestor automático)", undefined],
+            ["Leads no funil", kpis?.leads_total, "Fonte: total real no banco · cotações do site", undefined],
+            ["Leads qualificados", kpis?.leads_qualified, "Fonte: total real com qualified_at · conversão offline", "var(--abba-yellow)"],
+            ["Viagens registradas", kpis?.trips_total, "Fonte: total real no banco · jornadas do app, GPS consentido", undefined],
+            ["Alertas abertos", kpis?.alerts_open, "Fonte: alertas sem ciência do gestor", (kpis?.alerts_open ?? 0) > 0 ? "var(--abba-danger-on-dark)" : "var(--abba-success-on-dark)"],
+            ["Aprovações pendentes", kpis?.employees_pending, "Fonte: cadastros aguardando aprovação (nunca Gestor automático)", undefined],
           ] as const).map(([label, value, lineage, color]) => (
             <div key={label} className="a2-card">
               <div className="a2-metric-label">{label}</div>
-              <div className="a2-metric-value" style={color ? { color } : undefined}>{value}</div>
-              <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.66)", marginTop: "4px" }}>{lineage}</div>
+              <div className="a2-metric-value" style={color ? { color } : undefined}>{loading && !hasLoaded ? "…" : value ?? "—"}{kpiFailed && value == null ? <span className="kpi-lineage"> (KPI indisponível nesta carga)</span> : null}</div>
+              <div className="kpi-lineage">{lineage}{kpis?.data_lineage ? ` · ${freshnessLabel(kpis.data_lineage.freshness.age_seconds, kpis.data_lineage.freshness.latest_data_at)}` : ""}</div>
             </div>
           ))}
         </div>
@@ -546,11 +571,27 @@ export function GestorDashboard() {
           ).map(([id, label]) => (
             <button
               key={id}
+              id={`gestor-tab-${id}`}
               type="button"
               role="tab"
               aria-selected={tab === id}
+              aria-controls={tab === id ? `gestor-panel-${id}` : undefined}
+              tabIndex={tab === id ? 0 : -1}
               className={`state-pill state-pill--dark ${tab === id ? "state-pill--active" : ""}`}
               onClick={() => setTab(id)}
+              onKeyDown={(e) => {
+                const idx = GESTOR_TABS.indexOf(id);
+                let next: GestorTab | null = null;
+                if (e.key === "ArrowRight") next = GESTOR_TABS[(idx + 1) % GESTOR_TABS.length];
+                if (e.key === "ArrowLeft") next = GESTOR_TABS[(idx - 1 + GESTOR_TABS.length) % GESTOR_TABS.length];
+                if (e.key === "Home") next = GESTOR_TABS[0];
+                if (e.key === "End") next = GESTOR_TABS[GESTOR_TABS.length - 1];
+                if (next) {
+                  e.preventDefault();
+                  setTab(next);
+                  document.getElementById(`gestor-tab-${next}`)?.focus();
+                }
+              }}
             >
               {label}
             </button>
@@ -562,7 +603,7 @@ export function GestorDashboard() {
             className={`abba-state abba-state--dark ${feedback.kind === "err" ? "abba-state--error" : ""}`}
             role={feedback.kind === "err" ? "alert" : "status"}
           >
-            <p className="abba-state__desc" style={{ color: "#fff", fontWeight: 700 }}>
+            <p className="abba-state__desc" style={{ color: "var(--abba-on-dark)", fontWeight: 700 }}>
               {feedback.text}
             </p>
           </div>
@@ -580,13 +621,13 @@ export function GestorDashboard() {
 
         {/* ABA 1: LEADS CRM */}
         {!loading && tab === "leads" ? (
-          <section style={{ display: "grid", gap: "14px" }}>
+          <section role="tabpanel" id="gestor-panel-leads" tabIndex={0} aria-labelledby="gestor-tab-leads" style={{ display: "grid", gap: "14px" }}>
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
               <div>
                 <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
                   Funil de Leads (Site → Google Ads)
                 </h2>
-                <p style={{ margin: "4px 0 0", fontSize: "12px", color: "rgba(255,255,255,0.72)" }}>
+                <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--abba-on-dark-72)" }}>
                   Ao mover um lead para <strong>Qualificado</strong>, o backend grava o evento{" "}
                   <code>lead_qualified</code> com <code>gclid</code> e telefone hash SHA-256.
                 </p>
@@ -636,15 +677,15 @@ export function GestorDashboard() {
                     </div>
                   </div>
 
-                  <div style={{ fontSize: "13px", color: "rgba(255,255,255,0.88)" }}>
+                  <div style={{ fontSize: "13px", color: "var(--abba-on-dark-88)" }}>
                     <strong>Rota:</strong> {lead.origin} → {lead.destination} ·{" "}
                     <strong>Carga:</strong> {lead.cargo_type} ({lead.weight || "peso n/i"},{" "}
                     {lead.volume || "vol n/i"})
                   </div>
 
-                  <div style={{ fontSize: "11px", fontFamily: "var(--font-mono)", color: "rgba(255,255,255,0.68)" }}>
+                  <div style={{ fontSize: "11px", fontFamily: "var(--font-mono)", color: "var(--abba-on-dark-68)" }}>
                     Página: {lead.source_page} · UTM: {lead.utm_source || "-"} /{" "}
-                    {lead.utm_campaign || "-"} · gclid: {lead.gclid ? `${lead.gclid.slice(0, 12)}…` : "-"}
+                    {lead.utm_campaign || "-"} · gclid protegido: {lead.gclid || "-"}
                   </div>
 
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
@@ -685,7 +726,7 @@ export function GestorDashboard() {
 
         {/* ABA 2: VIAGENS & MAPA DE TRILHA */}
         {!loading && tab === "viagens" ? (
-          <section style={{ display: "grid", gap: "16px" }}>
+          <section role="tabpanel" id="gestor-panel-viagens" tabIndex={0} aria-labelledby="gestor-tab-viagens" style={{ display: "grid", gap: "16px" }}>
             <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
               Viagens, jornadas e trilha GPS
             </h2>
@@ -728,14 +769,14 @@ export function GestorDashboard() {
                         </strong>{" "}
                         {t.vehicle_plate ? `· Placa ${t.vehicle_plate} (${t.vehicle_axles} eixos)` : ""}
                       </div>
-                      <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)" }}>
+                      <div style={{ fontSize: "12px", color: "var(--abba-on-dark-75)" }}>
                         {t.customer_name || "Cliente n/i"} → {t.destination_label || "Destino n/i"} ·{" "}
                         {t.distance_km} km ({t.distance_source}) ·{" "}
                         <strong style={{ color: "var(--abba-yellow)" }}>
                           {t.calculated_cost ? `R$ ${t.calculated_cost}` : "Sem tarifa"}
                         </strong>
                       </div>
-                      <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.58)" }}>
+                      <div style={{ fontSize: "11px", color: "var(--abba-on-dark-58)" }}>
                         GPS filtrado: {t.gps_distance_km} km · Snapshot histórico:{" "}
                         {t.applied_cost_per_km ? `R$ ${t.applied_cost_per_km}/km` : "—"} × fator{" "}
                         {t.applied_region_factor}
@@ -812,11 +853,11 @@ export function GestorDashboard() {
 
         {/* ABA 3: ALERTAS */}
         {!loading && tab === "alertas" ? (
-          <section style={{ display: "grid", gap: "12px" }}>
+          <section role="tabpanel" id="gestor-panel-alertas" tabIndex={0} aria-labelledby="gestor-tab-alertas" style={{ display: "grid", gap: "12px" }}>
             <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
               Alertas operacionais configuráveis
             </h2>
-            <p style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.74)" }}>
+            <p style={{ margin: 0, fontSize: "12px", color: "var(--abba-on-dark-74)" }}>
               Regra LGPD e segurança: falta de GPS ou saída da cerca avisa o gestor
               sem bloquear o motorista; localização falsa é sempre marcada como{" "}
               <strong>suspeita</strong>, nunca como prova automática.
@@ -842,7 +883,7 @@ export function GestorDashboard() {
                       {al.alert_type} · {al.severity} · {al.employee_name || "Operação"}
                     </span>
                     {al.acknowledged_at ? (
-                      <span style={{ fontSize: "11px", color: "#8ef0c0", fontWeight: 700 }}>
+                      <span style={{ fontSize: "11px", color: "var(--abba-success-on-dark)", fontWeight: 700 }}>
                         ✓ Visto por {al.acknowledged_by_name}
                       </span>
                     ) : (
@@ -855,7 +896,7 @@ export function GestorDashboard() {
                       </Button>
                     )}
                   </div>
-                  <p className="abba-state__desc" style={{ color: "#fff" }}>
+                  <p className="abba-state__desc" style={{ color: "var(--abba-on-dark)" }}>
                     {al.message}
                   </p>
                 </div>
@@ -866,7 +907,7 @@ export function GestorDashboard() {
 
         {/* ABA 4: EQUIPE & APROVAÇÕES */}
         {!loading && tab === "equipe" ? (
-          <section style={{ display: "grid", gap: "12px" }}>
+          <section role="tabpanel" id="gestor-panel-equipe" tabIndex={0} aria-labelledby="gestor-tab-equipe" style={{ display: "grid", gap: "12px" }}>
             <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
               Equipe e segurança de acessos
             </h2>
@@ -948,7 +989,7 @@ export function GestorDashboard() {
 
         {/* ABA 5: CADASTROS ([PREENCHER] CONFIGURÁVEIS PELA TELA) */}
         {!loading && tab === "cadastros" ? (
-          <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))", gap: "16px" }}>
+          <section role="tabpanel" id="gestor-panel-cadastros" tabIndex={0} aria-labelledby="gestor-tab-cadastros" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))", gap: "16px" }}>
             {/* Frota */}
             <form onSubmit={handleCreateVehicle} className="a2-card" style={{ display: "grid", gap: "10px", alignContent: "start" }}>
               <h3 style={{ margin: 0, fontSize: "16px" }}>1. Frota (Placas e eixos)</h3>
@@ -967,7 +1008,7 @@ export function GestorDashboard() {
               <input className="abba-input" type="number" aria-label="Capacidade em kg (opcional)" placeholder="Capacidade (kg) — opcional" value={newCapKg} onChange={(e) => setNewCapKg(e.target.value)} />
               <input className="abba-input" aria-label="ID do rastreador, preencher se houver" placeholder="ID Rastreador [PREENCHER se houver]" value={newTrackerId} onChange={(e) => setNewTrackerId(e.target.value)} />
               <Button type="submit" variant="a2-primary" fullWidth>Cadastrar veículo</Button>
-              <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)", display: "grid", gap: "4px" }}>
+              <div style={{ fontSize: "12px", color: "var(--abba-on-dark-75)", display: "grid", gap: "4px" }}>
                 {vehicles.length === 0 ? "Nenhum veículo cadastrado." : vehicles.map((v) => (
                   <div key={v.id}>• {v.plate} — {v.model} ({v.axles} eixos)</div>
                 ))}
@@ -980,7 +1021,7 @@ export function GestorDashboard() {
               <input className="abba-input" type="number" min="2" max="9" required aria-label="Número de eixos da tarifa" placeholder="Nº de eixos" value={tariffAxles} onChange={(e) => setTariffAxles(e.target.value)} />
               <input className="abba-input" type="number" step="0.01" min="0.01" required aria-label="Custo por km em reais" placeholder="Custo por km (R$)" value={tariffCost} onChange={(e) => setTariffCost(e.target.value)} />
               <Button type="submit" variant="a2-primary" fullWidth>Salvar tarifa do eixo</Button>
-              <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)", display: "grid", gap: "4px" }}>
+              <div style={{ fontSize: "12px", color: "var(--abba-on-dark-75)", display: "grid", gap: "4px" }}>
                 {tariffs.length === 0 ? "Nenhuma tarifa cadastrada." : tariffs.map((t) => (
                   <div key={t.id}>• {t.axles} eixos → R$ {t.cost_per_km}/km</div>
                 ))}
@@ -998,7 +1039,7 @@ export function GestorDashboard() {
               </div>
               <input className="abba-input" type="number" step="0.5" aria-label="Raio da cerca em km" placeholder="Raio da cerca (km)" value={regionRadius} onChange={(e) => setRegionRadius(e.target.value)} />
               <Button type="submit" variant="a2-primary" fullWidth>Cadastrar região</Button>
-              <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)", display: "grid", gap: "4px" }}>
+              <div style={{ fontSize: "12px", color: "var(--abba-on-dark-75)", display: "grid", gap: "4px" }}>
                 {regions.length === 0 ? "Nenhuma região cadastrada." : regions.map((r) => (
                   <div key={r.id}>• {r.name} (fator {r.region_factor}{r.radius_km ? `, raio ${r.radius_km} km` : ""})</div>
                 ))}
@@ -1037,12 +1078,12 @@ export function GestorDashboard() {
 
         {/* ABA 6: RELATÓRIOS CSV/PDF & AUDITORIA */}
         {!loading && tab === "relatorios" ? (
-          <section style={{ display: "grid", gap: "18px" }}>
+          <section role="tabpanel" id="gestor-panel-relatorios" tabIndex={0} aria-labelledby="gestor-tab-relatorios" style={{ display: "grid", gap: "18px" }}>
             <div className="a2-card" style={{ display: "grid", gap: "12px" }}>
               <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
                 Relatório auditável de custos (CSV e PDF)
               </h2>
-              <p style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.78)" }}>
+              <p style={{ margin: 0, fontSize: "12px", color: "var(--abba-on-dark-78)" }}>
                 Fórmula oficial: <strong>distância × custo/km do eixo × fator da região</strong>
               </p>
 
@@ -1075,8 +1116,8 @@ export function GestorDashboard() {
               </div>
 
               {report?.data_lineage ? (
-                <p style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.74)" }}>
-                  Fonte: {report.data_lineage.source} · Período: {report.data_lineage.period.from ? new Date(report.data_lineage.period.from).toLocaleDateString("pt-BR") : "sem viagens"} até {report.data_lineage.period.to ? new Date(report.data_lineage.period.to).toLocaleDateString("pt-BR") : "—"} · Gerado às {new Date(report.data_lineage.freshness.generated_at).toLocaleTimeString("pt-BR")}
+                <p style={{ margin: 0, fontSize: "12px", color: "var(--abba-on-dark-74)" }}>
+                  Fonte: {report.data_lineage.source} · Período: {report.data_lineage.period.from ? new Date(report.data_lineage.period.from).toLocaleDateString("pt-BR") : "sem viagens"} até {report.data_lineage.period.to ? new Date(report.data_lineage.period.to).toLocaleDateString("pt-BR") : "—"} · {freshnessLabel(report.data_lineage.freshness.age_seconds, report.data_lineage.freshness.latest_data_at)} · Gerado às {new Date(report.data_lineage.freshness.generated_at).toLocaleTimeString("pt-BR")}
                   {report.data_lineage.completeness ? ` · Com custo calculado: ${report.data_lineage.completeness.trips_with_calculated_cost}/${report.data_lineage.completeness.trips_total} viagens` : ""}
                   <br />Linhagem: {report.data_lineage.lineage}
                 </p>
@@ -1101,11 +1142,67 @@ export function GestorDashboard() {
               ) : null}
             </div>
 
+            <div className="a2-card" style={{ display: "grid", gap: "12px" }}>
+              <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 800 }}>
+                BI de rota (viagens e despesas)
+              </h3>
+              {routeBi ? (
+                <>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "20px" }}>
+                    <div><div className="a2-metric-label">Viagens</div><div className="a2-metric-value">{routeBi.totals.trips}</div></div>
+                    <div><div className="a2-metric-label">Distância</div><div className="a2-metric-value">{routeBi.totals.distance_km} km</div></div>
+                    <div><div className="a2-metric-label">Custo calculado</div><div className="a2-metric-value">R$ {routeBi.totals.calculated_cost}</div></div>
+                    <div><div className="a2-metric-label">Despesas</div><div className="a2-metric-value" style={{ color: "var(--abba-yellow)" }}>R$ {routeBi.totals.expenses}</div></div>
+                  </div>
+                  {routeBi.data_lineage ? (
+                    <p className="kpi-lineage">
+                      Fonte: {routeBi.data_lineage.source} · {routeBi.data_lineage.period.basis} · {freshnessLabel(routeBi.data_lineage.freshness.age_seconds, routeBi.data_lineage.freshness.latest_data_at)}
+                      <br />Linhagem: {routeBi.data_lineage.lineage}
+                    </p>
+                  ) : null}
+                  {routeBi.totals.trips === 0 ? (
+                    <p style={{ margin: 0, fontSize: "13px", color: "var(--abba-on-dark-74)" }}>Sem viagens ainda: o BI aparece quando a equipe registrar jornada e despesa no app.</p>
+                  ) : (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px", fontSize: "13px" }}>
+                      <div>
+                        <strong>Despesas por categoria</strong>
+                        {routeBi.expenses_by_category.length === 0 ? <p style={{ color: "var(--abba-on-dark-74)" }}>Nenhuma despesa lançada.</p> : routeBi.expenses_by_category.map((r) => (
+                          <div key={`${r.category}-${r.direction}`}>{r.category} ({r.direction}) · {r.items} item(ns) · R$ {r.total}</div>
+                        ))}
+                      </div>
+                      <div>
+                        <strong>Despesas por cidade</strong>
+                        {routeBi.expenses_by_city.length === 0 ? <p style={{ color: "var(--abba-on-dark-74)" }}>Sem cidade nas despesas.</p> : routeBi.expenses_by_city.slice(0, 8).map((r) => (
+                          <div key={r.city}>{r.city} · {r.items} item(ns) · R$ {r.total}</div>
+                        ))}
+                      </div>
+                      <div>
+                        <strong>Por caminhão</strong>
+                        {routeBi.by_vehicle.map((r) => (
+                          <div key={r.vehicle__plate ?? "sem-placa"}>{r.vehicle__plate ?? "Sem placa"} · {r.trips} viagem(ns) · {r.distance_km ?? "0.00"} km</div>
+                        ))}
+                      </div>
+                      <div>
+                        <strong>Série mensal</strong>
+                        {routeBi.series.map((r) => (
+                          <div key={r.bucket}>{new Date(r.bucket).toLocaleDateString("pt-BR", { month: "short", year: "numeric" })} · {r.trips} viagem(ns) · {r.distance_km ?? "0.00"} km</div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p style={{ margin: 0, fontSize: "13px", color: "var(--abba-on-dark-74)" }}>
+                  BI de rota indisponível nesta carga (não é zero): use Atualizar ou baixe o XLSX/CSV acima.
+                </p>
+              )}
+            </div>
+
             <div className="a2-card" style={{ display: "grid", gap: "10px" }}>
               <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 800 }}>
                 Trilha de Auditoria (quem mudou o quê e quando)
               </h3>
-              {auditLogs.length === 0 ? <p style={{ margin: 0, fontSize: "13px", color: "rgba(255,255,255,0.74)" }}>Nenhuma ação auditada ainda. Revelar telefone, aprovar equipe e ajustar km aparecem aqui com autor e horário.</p> : null}
+              {auditLogs.length === 0 ? <p style={{ margin: 0, fontSize: "13px", color: "var(--abba-on-dark-74)" }}>Nenhuma ação auditada ainda. Revelar telefone, aprovar equipe e ajustar km aparecem aqui com autor e horário.</p> : null}
               <div style={{ display: "grid", gap: "6px", maxHeight: "340px", overflowY: "auto" }}>
                 {auditLogs.map((log) => (
                   <div
@@ -1113,7 +1210,7 @@ export function GestorDashboard() {
                     style={{
                       padding: "8px 10px",
                       borderRadius: "8px",
-                      backgroundColor: "rgba(255,255,255,0.04)",
+                      backgroundColor: "var(--abba-on-dark-surface)",
                       fontFamily: "var(--font-mono)",
                       fontSize: "11px",
                     }}

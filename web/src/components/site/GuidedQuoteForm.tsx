@@ -359,7 +359,7 @@ export function GuidedQuoteForm({
               className="abba-state"
               style={{
                 backgroundColor: "var(--abba-success-bg)",
-                borderColor: "#b8e2c8",
+                borderColor: "var(--abba-success-border)",
               }}
               role="status"
             >

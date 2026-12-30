@@ -141,7 +141,9 @@ export interface LeadDto {
   whatsapp_revealed?: boolean;
   summary_text: string;
   source_page: string;
+  /** Truncado pelo servidor; completo só na exportação Ads. */
   gclid: string;
+  has_gclid?: boolean;
   utm_source: string;
   utm_medium: string;
   utm_campaign: string;
@@ -190,7 +192,7 @@ export interface AuditLogDto {
 export interface DataLineageDto {
   source: string;
   period: { basis: string; from: string | null; to: string | null };
-  freshness: { generated_at: string; latest_trip_started_at?: string | null; latest_trip_ended_at?: string | null };
+  freshness: { generated_at: string; latest_data_at?: string | null; age_seconds?: number | null; latest_trip_started_at?: string | null; latest_trip_ended_at?: string | null };
   completeness?: { trips_with_calculated_cost: number; trips_total: number };
   lineage: string;
 }
@@ -211,6 +213,16 @@ export interface KpisDto {
   alerts_open: number;
   employees_pending: number;
   data_lineage?: DataLineageDto;
+}
+
+export interface RouteBiDto {
+  period: string;
+  data_lineage?: DataLineageDto & { pii?: string };
+  series: { bucket: string; trips: number; distance_km: string | null; calculated_cost: string | null }[];
+  expenses_by_category: { category: string; direction: string; total: string; items: number }[];
+  expenses_by_city: { city: string; total: string; items: number }[];
+  by_vehicle: { vehicle__plate: string | null; trips: number; distance_km: string | null; calculated_cost: string | null }[];
+  totals: { trips: number; distance_km: string; calculated_cost: string; expenses: string };
 }
 
 export interface LeadRevealDto {

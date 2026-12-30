@@ -33,14 +33,14 @@ export function BrazilHubMap() {
         {/* Silhueta geométrica leve do Brasil */}
         <path
           d="M158 26 L236 32 L316 74 L356 112 L338 158 L296 196 L262 246 L224 264 L198 228 L168 202 L124 166 L82 126 L70 84 L112 46 Z"
-          fill="#112A4A"
-          stroke="#0877B8"
+          fill="var(--abba-navy-surface)"
+          stroke="var(--abba-cyan)"
           strokeOpacity="0.45"
           strokeWidth="1.5"
         />
 
         {/* Corredores rodoviários saindo de Campinas (246, 198) */}
-        <g stroke="#FFD400" strokeWidth="1.6" strokeDasharray="4 4" opacity="0.82" fill="none">
+        <g stroke="var(--abba-yellow)" strokeWidth="1.6" strokeDasharray="4 4" opacity="0.82" fill="none">
           <path d="M246 198 Q265 186 286 192" />
           <path d="M246 198 Q262 162 280 156" />
           <path d="M246 198 Q232 222 222 238" />
@@ -50,7 +50,7 @@ export function BrazilHubMap() {
         </g>
 
         {/* Destinos regionais */}
-        <g fill="#3BA6E8">
+        <g fill="var(--abba-cyan-bright)">
           <circle cx="286" cy="192" r="4" />
           <circle cx="280" cy="156" r="4" />
           <circle cx="222" cy="238" r="4" />
@@ -60,22 +60,22 @@ export function BrazilHubMap() {
         </g>
 
         {/* Hub Campinas (TIC) */}
-        <circle cx="246" cy="198" r="11" fill="#FFD400" fillOpacity="0.22" />
-        <circle cx="246" cy="198" r="5.5" fill="#FFD400" />
+        <circle cx="246" cy="198" r="11" fill="var(--abba-yellow)" fillOpacity="0.22" />
+        <circle cx="246" cy="198" r="5.5" fill="var(--abba-yellow)" />
 
         {/* Rótulos limpos (>= 12px) */}
-        <g fontFamily="ui-monospace, monospace" fontSize="12" fill="#FFFFFF" fontWeight="700">
-          <text x="148" y="212" fill="#FFD400">Campinas (TIC)</text>
-          <text x="294" y="196" fill="#DCEBFF">RJ</text>
-          <text x="288" y="158" fill="#DCEBFF">BH / MG</text>
-          <text x="232" y="246" fill="#DCEBFF">Sul</text>
-          <text x="150" y="122" fill="#DCEBFF">Centro-Oeste</text>
-          <text x="292" y="96" fill="#DCEBFF">Nordeste</text>
-          <text x="90" y="82" fill="#DCEBFF">Norte</text>
+        <g fontFamily="ui-monospace, monospace" fontSize="12" fill="var(--abba-on-dark)" fontWeight="700">
+          <text x="148" y="212" fill="var(--abba-yellow)">Campinas (TIC)</text>
+          <text x="294" y="196" fill="var(--abba-map-label)">RJ</text>
+          <text x="288" y="158" fill="var(--abba-map-label)">BH / MG</text>
+          <text x="232" y="246" fill="var(--abba-map-label)">Sul</text>
+          <text x="150" y="122" fill="var(--abba-map-label)">Centro-Oeste</text>
+          <text x="292" y="96" fill="var(--abba-map-label)">Nordeste</text>
+          <text x="90" y="82" fill="var(--abba-map-label)">Norte</text>
         </g>
       </svg>
 
-      <p style={{ margin: "12px 0 0", fontSize: "12px", color: "rgba(255,255,255,0.75)", lineHeight: 1.5 }}>
+      <p style={{ margin: "12px 0 0", fontSize: "12px", color: "var(--abba-on-dark-75)", lineHeight: 1.5 }}>
         Saída estratégica do Terminal Intermodal de Cargas (TIC) em Campinas/SP com
         atendimento rodoviário para todo o território nacional.
       </p>

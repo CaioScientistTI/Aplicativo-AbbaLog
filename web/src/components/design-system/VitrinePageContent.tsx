@@ -63,7 +63,7 @@ export function VitrinePageContent() {
                     className="token-swatch__color"
                     style={{
                       backgroundColor: t.hex,
-                      color: t.onDark ? "#FFFFFF" : "#06264D",
+                      color: t.onDark ? "var(--abba-on-dark)" : "var(--abba-navy)",
                     }}
                   >
                     <span>{t.hex}</span>
@@ -209,7 +209,7 @@ export function VitrinePageContent() {
       <footer
         style={{
           backgroundColor: "var(--abba-navy-deep)",
-          color: "rgba(255,255,255,0.78)",
+          color: "var(--abba-on-dark-78)",
           padding: "var(--space-8) 0",
           fontSize: "var(--text-xs)",
         }}

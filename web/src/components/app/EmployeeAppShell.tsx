@@ -852,7 +852,7 @@ export function EmployeeAppShell() {
                 />
               </div>
 
-              <div style={{display:"flex",justifyContent:"space-between",gap:"8px",alignItems:"center"}}><span id="pin-help" style={{fontSize:"12px",color:"rgba(255,255,255,0.72)"}}>Use 4 a 8 números. Nunca compartilhe seu PIN.</span><button type="button" onClick={() => setShowPin(v => !v)} aria-pressed={showPin} style={{color:"var(--abba-yellow)",fontWeight:700}}>{showPin ? "Ocultar PIN" : "Mostrar PIN"}</button></div>
+              <div style={{display:"flex",justifyContent:"space-between",gap:"8px",alignItems:"center"}}><span id="pin-help" style={{fontSize:"12px",color:"var(--abba-on-dark-72)"}}>Use 4 a 8 números. Nunca compartilhe seu PIN.</span><button type="button" onClick={() => setShowPin(v => !v)} aria-pressed={showPin} style={{color:"var(--abba-yellow)",fontWeight:700}}>{showPin ? "Ocultar PIN" : "Mostrar PIN"}</button></div>
               {authMode === "register" ? (<div className="abba-field"><label htmlFor="app-pin-confirmation" className="a2-metric-label">Confirme seu PIN</label><input id="app-pin-confirmation" type={showPin ? "text" : "password"} inputMode="numeric" pattern="[0-9]{4,8}" maxLength={8} required className="abba-input" value={pinConfirmation} onChange={(e) => setPinConfirmation(e.target.value.replace(/\D/g, ""))} autoComplete="new-password" /></div>) : null}
               {authError ? (
                 <div className="abba-alert-error" role="alert">
@@ -881,7 +881,7 @@ export function EmployeeAppShell() {
               </Button>
             </form>
 
-            <p style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.75)", lineHeight: 1.5 }}>
+            <p style={{ margin: 0, fontSize: "12px", color: "var(--abba-on-dark-75)", lineHeight: 1.5 }}>
               PIN com hash criptográfico e proteção contra tentativas excessivas. Cadastro comum entra automaticamente e nunca concede Gestor; a gestão pode bloquear ou excluir acesso suspeito. Ao enviar, seus dados são usados só para acesso e operação, conforme a <Link href="/privacidade" style={{color:"var(--abba-yellow)",fontWeight:700}}>Política de Privacidade</Link>.
             </p>
             <details><summary style={{cursor:"pointer",color:"var(--abba-yellow)",fontWeight:700}}>Esqueci meu PIN ou preciso de ajuda</summary><p style={{fontSize:"12px",lineHeight:1.5,color:"rgba(255,255,255,0.82)"}}>Por segurança, a recuperação é assistida pela gestão e não confirma se uma conta existe. Não envie seu PIN. <a href={`https://wa.me/${SITE_CONFIG.getWhatsappPrimaryDigits()}?text=${encodeURIComponent("Olá, preciso de ajuda com acesso ao app da equipe Abba Log.")}`} target="_blank" rel="noopener noreferrer" style={{color:"var(--abba-yellow)",fontWeight:700}}>Pedir ajuda no WhatsApp</a>.</p></details>
@@ -917,7 +917,7 @@ export function EmployeeAppShell() {
         paddingTop: "env(safe-area-inset-top, 0px)",
       }}
     >
-      {newMatricula ? <div role="status" style={{background:"var(--abba-yellow)",color:"#111",padding:"18px",textAlign:"center"}}><div style={{fontWeight:800}}>Guarde sua matrícula</div><div style={{fontSize:"52px",fontWeight:900,letterSpacing:"2px"}}>{newMatricula}</div><p style={{margin:0}}>Use matrícula + PIN para entrar.</p><button type="button" onClick={() => setNewMatricula(null)} style={{marginTop:"10px",fontWeight:800}}>Entendi, continuar</button></div> : null}
+      {newMatricula ? <div role="status" style={{background:"var(--abba-yellow)",color:"var(--abba-black)",padding:"18px",textAlign:"center"}}><div style={{fontWeight:800}}>Guarde sua matrícula</div><div style={{fontSize:"52px",fontWeight:900,letterSpacing:"2px"}}>{newMatricula}</div><p style={{margin:0}}>Use matrícula + PIN para entrar.</p><button type="button" onClick={() => setNewMatricula(null)} style={{marginTop:"10px",fontWeight:800}}>Entendi, continuar</button></div> : null}
       {/* Topo fixo A2 com ícone oficial ajustado */}
       <header
         style={{
@@ -942,7 +942,7 @@ export function EmployeeAppShell() {
             <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.7)", display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
               <span>{roleLabel(emp.role)}</span>
               <span>·</span>
-              <span style={{ color: online ? "#8ef0c0" : "var(--abba-yellow)" }}>
+              <span style={{ color: online ? "var(--abba-success-on-dark)" : "var(--abba-yellow)" }}>
                 {online ? "Online" : "Offline"}
               </span>
               {unsyncedCount > 0 ? (
@@ -970,7 +970,7 @@ export function EmployeeAppShell() {
             style={{
               background: "rgba(255,255,255,0.08)",
               border: "1px solid var(--abba-navy-border)",
-              color: "#fff",
+              color: "var(--abba-on-dark)",
               borderRadius: "8px",
               padding: "6px 10px",
               fontSize: "12px",
@@ -987,7 +987,7 @@ export function EmployeeAppShell() {
             style={{
               background: "transparent",
               border: "1px solid rgba(255,255,255,0.22)",
-              color: "rgba(255,255,255,0.78)",
+              color: "var(--abba-on-dark-78)",
               borderRadius: "8px",
               padding: "6px 8px",
               fontSize: "11px",
@@ -1020,16 +1020,16 @@ export function EmployeeAppShell() {
             style={{
               borderColor:
                 queueSnapshot.failedCount > 0
-                  ? "#f87171"
+                  ? "var(--abba-danger-on-dark)"
                   : unsyncedCount > 0
                     ? "var(--abba-yellow)"
-                    : "#34d399",
+                    : "var(--abba-success-on-dark)",
               display: "grid",
               gap: "8px",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <span className="a2-metric-label" style={{ color: "#fff" }}>
+              <span className="a2-metric-label" style={{ color: "var(--abba-on-dark)" }}>
                 Sincronização dos registros
               </span>
               <div style={{ display: "flex", gap: "6px" }}>
@@ -1093,12 +1093,12 @@ export function EmployeeAppShell() {
                 </span>
               ) : null}
               {queueSnapshot.syncedRecentCount > 0 ? (
-                <span style={{ color: "#8ef0c0", fontWeight: 700 }}>
+                <span style={{ color: "var(--abba-success-on-dark)", fontWeight: 700 }}>
                   ✓ Sincronizado no servidor: {queueSnapshot.syncedRecentCount}
                 </span>
               ) : null}
               {queueSnapshot.failedCount > 0 ? (
-                <span style={{ color: "#fca5a5", fontWeight: 700 }}>
+                <span style={{ color: "var(--abba-danger-on-dark)", fontWeight: 700 }}>
                   ! Falhou: {queueSnapshot.failedCount}
                 </span>
               ) : null}
@@ -1107,7 +1107,7 @@ export function EmployeeAppShell() {
         ) : null}
 
         {syncMessage ? (
-          <div className="a2-card" style={{ fontSize: "12px", color: "#8ef0c0" }} role="status">
+          <div className="a2-card" style={{ fontSize: "12px", color: "var(--abba-success-on-dark)" }} role="status">
             {syncMessage}
           </div>
         ) : null}
@@ -1123,7 +1123,7 @@ export function EmployeeAppShell() {
             }`}
             role={opBanner.kind === "err" ? "alert" : "status"}
           >
-            <p className="abba-state__desc" style={{ color: "#fff", fontWeight: 600 }}>
+            <p className="abba-state__desc" style={{ color: "var(--abba-on-dark)", fontWeight: 600 }}>
               {opBanner.text}
             </p>
           </div>
@@ -1163,7 +1163,7 @@ export function EmployeeAppShell() {
                 <div className="a2-metric-label">Tempo de jornada</div>
                 <div
                   className="a2-metric-value"
-                  style={{ color: isRunning ? "var(--abba-yellow)" : "#fff" }}
+                  style={{ color: isRunning ? "var(--abba-yellow)" : "var(--abba-on-dark)" }}
                 >
                   {currentStartIso ? formatElapsed(currentStartIso, nowMs) : "00:00"}
                 </div>
@@ -1275,10 +1275,10 @@ export function EmployeeAppShell() {
                       accept="image/*"
                       capture="user"
                       onChange={handleSelfiePick}
-                      style={{ fontSize: "12px", color: "#fff" }}
+                      style={{ fontSize: "12px", color: "var(--abba-on-dark)" }}
                     />
                     {selfieDataUrl ? (
-                      <span style={{ fontSize: "11px", color: "#8ef0c0" }}>
+                      <span style={{ fontSize: "11px", color: "var(--abba-success-on-dark)" }}>
                         ✓ Foto capturada e otimizada
                       </span>
                     ) : null}
@@ -1316,7 +1316,7 @@ export function EmployeeAppShell() {
               <div className="a2-card" style={{ display: "grid", gap: "12px" }}>
                 <div style={{ fontSize: "13px", display: "grid", gap: "4px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                    <span style={{ fontSize: "11px", fontWeight: 700, color: activeServerTrip ? "#8ef0c0" : "var(--abba-yellow)" }}>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: activeServerTrip ? "var(--abba-success-on-dark)" : "var(--abba-yellow)" }}>
                       {activeServerTrip
                         ? `✓ Viagem #${activeServerTrip.id} sincronizada no servidor`
                         : "● Salva localmente (aguardando envio ao servidor)"}
@@ -1361,10 +1361,10 @@ export function EmployeeAppShell() {
                           style={{
                             color:
                               gpsTelemetry.status === "active"
-                                ? "#8ef0c0"
+                                ? "var(--abba-success-on-dark)"
                                 : gpsTelemetry.status === "unavailable"
                                   ? "var(--abba-yellow)"
-                                  : "rgba(255,255,255,0.75)",
+                                  : "var(--abba-on-dark-75)",
                           }}
                         >
                           {gpsTelemetry.status === "active"
@@ -1374,7 +1374,7 @@ export function EmployeeAppShell() {
                               : "Aguardando captura"}
                         </strong>
                       </div>
-                      <div style={{ color: "rgba(255,255,255,0.78)", display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                      <div style={{ color: "var(--abba-on-dark-78)", display: "flex", justifyContent: "space-between", gap: "8px" }}>
                         <span>
                           Precisão:{" "}
                           {gpsTelemetry.accuracyM !== null ? `±${gpsTelemetry.accuracyM} m` : "—"}
@@ -1429,7 +1429,7 @@ export function EmployeeAppShell() {
                       accept="image/*"
                       capture="user"
                       onChange={handleSelfiePick}
-                      style={{ fontSize: "12px", color: "#fff" }}
+                      style={{ fontSize: "12px", color: "var(--abba-on-dark)" }}
                     />
                   </div>
                 ) : null}
@@ -1495,7 +1495,7 @@ export function EmployeeAppShell() {
                       {tripStatusLabel(t.status)}
                     </span>
                   </div>
-                  <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)" }}>
+                  <div style={{ fontSize: "12px", color: "var(--abba-on-dark-75)" }}>
                     {t.customer_name || "Cliente não informado"} ·{" "}
                     {t.destination_label || t.service_description || "Operação"}
                   </div>
