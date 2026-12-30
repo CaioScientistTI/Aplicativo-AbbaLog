@@ -27,7 +27,8 @@ Autenticação: header `Authorization: Bearer <token>` (sessão expirável em `S
 | Método | Rota | Acesso | Descrição |
 | --- | --- | --- | --- |
 | `POST` | `/leads/` | Público | Registra cotação guiada com UTM/`gclid`, proteção anti-spam (`429`) e deduplicação em janela de 2 minutos (`200`). |
-| `GET` | `/leads/` | Gestor | Lista leads (filtros `?stage=`, `?limit=`, `?offset=`, header `X-Total-Count`). |
+| `GET` | `/leads/` | Gestor | Lista leads (filtros `?stage=`, `?limit=`, `?offset=`, header `X-Total-Count`). Telefone **mascarado no servidor** (`whatsapp`/`whatsapp_masked`, só 4 últimos dígitos); `summary_text`/`notes` redigidos. |
+| `POST` | `/leads/<id>/reveal-contact/` | Gestor | Revela o WhatsApp completo de um lead com auditoria `LEAD_CONTACT_REVEALED` (sem o número no log), `Cache-Control: no-store`. |
 | `GET` / `PATCH` | `/leads/<id>/` | Gestor | Atualiza estágio (`novo` → `contatado` → `qualificado` → `orcamento_enviado` → `fechado` / `perdido` com `loss_reason` obrigatório). Ao qualificar, gera `offline_conversion_payload` (`lead_qualified`). |
 | `GET` | `/leads/offline-conversions.csv` | Gestor | Exporta CSV de conversões offline (`gclid` + telefone SHA-256). |
 
@@ -59,4 +60,5 @@ Autenticação: header `Authorization: Bearer <token>` (sessão expirável em `S
 | --- | --- | --- | --- |
 | `GET` / `POST` | `/alerts/` · `/alerts/<id>/ack/` | Gestor | Lista alertas (`?unacknowledged=1`, `?limit=`, `?offset=`) e registra ciência. |
 | `GET` | `/audit/` | Gestor | Trilha de auditoria (`?limit=`, `?offset=`, `X-Total-Count`). |
-| `GET` | `/reports/costs/` | Gestor | Relatório auditável de custos em JSON, `?export=csv` ou `?export=pdf` (filtros `plate`, `customer`, `destination`). |
+| `GET` | `/reports/costs/` | Gestor | Relatório auditável de custos em JSON (com `data_lineage`: fonte/período/frescor/completude), `?export=csv` ou `?export=pdf` (filtros `plate`, `customer`, `destination`). |
+| `GET` | `/reports/route-intelligence/` | Gestor | BI trilha da rota (série, despesas, por veículo) com `data_lineage`; `?export=csv`/`xlsx` sem telefone/PIN/GPS bruto. |

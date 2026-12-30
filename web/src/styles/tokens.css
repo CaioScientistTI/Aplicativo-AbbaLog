@@ -84,5 +84,9 @@
   --container-max: 1180px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 150ms;
+  /* Acessibilidade Cabine/Editorial: alvo mínimo e foco visível únicos */
+  --touch-min: 44px;
+  --focus-ring: 3px solid var(--abba-cyan-bright);
+  --lineage-size: 0.6875rem;
   --dur-base: 240ms;
 }

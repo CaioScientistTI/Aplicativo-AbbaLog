@@ -43,9 +43,16 @@ a {
 }
 
 :focus-visible {
-  outline: 2px solid var(--abba-cyan);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
+.skip-link {
+  position: absolute; left: 16px; top: -64px; z-index: 100;
+  background: var(--abba-yellow); color: var(--abba-navy);
+  font-weight: 800; padding: 12px 18px; border-radius: 0 0 12px 12px;
+  min-height: var(--touch-min); display: inline-flex; align-items: center;
+}
+.skip-link:focus-visible { top: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

@@ -1063,3 +1063,9 @@ body{font-variant-numeric:tabular-nums}.a2-metric-value,.abba-badge,.abba-state_
 @media(max-width:720px){.rota-pro-hero{grid-template-columns:1fr;padding:20px}.rota-quick{grid-template-columns:1fr}.abba-container{padding-left:16px;padding-right:16px}.a2-clock-grid{grid-template-columns:1fr 1fr}}
 
 @media(max-width:720px){.rota-pro-hero h1{font-size:28px}.rota-pro-actions{grid-template-columns:repeat(3,1fr)}.rota-pro-actions button{min-height:44px;padding:0 8px;font-size:13px}}
+
+/* 3 PDFs — Cabine/Torre: alvo de toque, linhagem e movimento reduzido */
+.abba-btn,.state-pill,.a2-tab,.rota-pro-actions button,.rota-quick button{min-height:var(--touch-min)}
+.a2-tab{min-width:var(--touch-min)}
+.kpi-lineage{font-size:var(--lineage-size);color:rgba(255,255,255,.66);margin-top:4px;line-height:1.45}
+@media (prefers-reduced-motion:reduce){.rota-hero img{transform:none}.abba-btn:hover:not(:disabled){transform:none}}
