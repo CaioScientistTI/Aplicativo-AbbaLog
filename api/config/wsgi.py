@@ -12,8 +12,7 @@ if os.environ.get("VERCEL"):
         from django.core.management import call_command
 
         call_command("migrate", interactive=False, verbosity=0)
-    except Exception:
-        # Nao derruba o boot caso outra instancia ja esteja migrando concorrentemente
-        pass
+    except Exception as exc:
+        os.environ["ABBA_MIGRATE_ERROR"] = f"{type(exc).__name__}: {exc}"[:300]
 
 app = application
