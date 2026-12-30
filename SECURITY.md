@@ -1,6 +1,12 @@
-# Segurança
+# Segurança — Abba Log
 
-- Reporte vulnerabilidades de forma privada ao mantenedor (GitHub Security Advisories / contato do perfil), nunca em issue pública com dados sensíveis.
-- Segredos só em variáveis de ambiente/cofre; nunca no repositório, chat ou logs.
-- Dependências: Dependabot + SCA no CI; atualizações revisadas por humano antes do merge.
-- Código gerado com IA passa por revisão humana, testes e CI antes de produção (supervisão humana, princípio Red Hat/NCSC).
+- Telefone de lead mascarado no servidor; revelar só Gestor, via POST
+  auditado (`LEAD_CONTACT_REVEALED`, sem o número no log).
+- PIN com hash, sessões revogáveis, cadastro público nunca cria Gestor.
+- GPS só durante jornada com consentimento explícito; fotos privadas
+  com entrega autenticada.
+- CI: varredura de segredos, SBOM CycloneDX e SCA (pip-audit/npm audit).
+- Achou vulnerabilidade? Reporte de forma privada ao mantenedor (GitHub
+  Security Advisories/contato do perfil); nunca em issue pública com dado sensível.
+- Segredos só em variáveis de ambiente/cofre; código com IA passa por revisão
+  humana, testes e CI antes de produção.
