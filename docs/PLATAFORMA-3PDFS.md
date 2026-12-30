@@ -8,7 +8,7 @@ sem dado inventado, sem PII desnecessária.
 
 | Serviço | Dono | Entrada → saída | Contrato |
 |---|---|---|---|
-| Site Editorial Estrada Viva (`web/src/app`, `/`) | Abba Log [PREENCHER responsável] | visita → cotação guiada/WhatsApp | SEO 28 URLs no sitemap; barra Ligar/WhatsApp/Cotação; GA4/GTM só por env, sem ID inventado; Ads pausado, sem gasto |
+| Site Editorial Estrada Viva (`web/src/app`, `/`) | Caio Farias (owner no catálogo) | visita → cotação guiada/WhatsApp | SEO 28 URLs no sitemap; barra Ligar/WhatsApp/Cotação; GA4/GTM só por env, sem ID inventado; Ads pausado, sem gasto |
 | App Cabine (`/app`) | Operação | matrícula/PIN → jornada, GPS consentido, despesa/pedágio, foto | fila offline idempotente; uma ação principal por estado; cadastro público nunca cria Gestor |
 | Gestor Torre de Controle (`/app/gestor`) | Gestor aprovado | leads/viagens/alertas/BI → decisão humana | telefone mascarado no servidor; revelar = POST auditado; KPI com fonte/período/frescor |
 | API Django (`api/`, `/api/v1`) | Plataforma | REST versionada → Postgres (Neon) | `api/API_CONTRACT.md`; RBAC Gestor/aprovado; health `/api/v1/health/` |

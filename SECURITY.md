@@ -6,5 +6,7 @@
 - GPS só durante jornada com consentimento explícito; fotos privadas
   com entrega autenticada.
 - CI: varredura de segredos, SBOM CycloneDX e SCA (pip-audit/npm audit).
-- Achou vulnerabilidade? Avise a operação pelos canais oficiais do site;
-  não publique dado de cliente/lead. [PREENCHER e-mail de segurança]
+- Achou vulnerabilidade? Reporte de forma privada ao mantenedor (GitHub
+  Security Advisories/contato do perfil); nunca em issue pública com dado sensível.
+- Segredos só em variáveis de ambiente/cofre; código com IA passa por revisão
+  humana, testes e CI antes de produção.

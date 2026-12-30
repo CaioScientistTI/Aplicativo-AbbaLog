@@ -14,5 +14,5 @@ metadata:
 spec:
   type: service
   lifecycle: production
-  owner: "[PREENCHER dono]"
+  owner: caio-farias
   system: abba-log
