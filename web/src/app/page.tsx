@@ -81,7 +81,7 @@ export default function HomePage() {
                           color: "var(--abba-muted)",
                         }}
                       >
-                        {service.shortLabel}
+                        TIC Campinas · Brasil
                       </span>
                     </div>
                     <h3
