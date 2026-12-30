@@ -79,7 +79,9 @@ def leads_collection(request):
             created_at__gte=recent_cutoff,
         ).first()
         if duplicate:
-            return Response(LeadPublicCreateSerializer(duplicate).data, status=status.HTTP_200_OK)
+            resp = Response(LeadPublicCreateSerializer(duplicate).data, status=status.HTTP_200_OK)
+            resp["Cache-Control"] = "no-store"
+            return resp
 
         with transaction.atomic():
             lead = ser.save()
@@ -96,7 +98,9 @@ def leads_collection(request):
                 },
             )
             InternalNotification.objects.create(kind=InternalNotification.Kind.LEAD_NOVO, title="Lead novo de cotação", message=redact_pii(f"{lead.service}: {lead.origin} → {lead.destination}", lead.whatsapp, lead.contact_name)[:280], entity_type="Lead", entity_id=str(lead.id), for_gestores=True)
-        return Response(LeadPublicCreateSerializer(lead).data, status=status.HTTP_201_CREATED)
+        resp = Response(LeadPublicCreateSerializer(lead).data, status=status.HTTP_201_CREATED)
+        resp["Cache-Control"] = "no-store"
+        return resp
 
     if not IsGestor().has_permission(request, None):
         return Response(

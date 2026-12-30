@@ -134,8 +134,8 @@ export function SiteFooter() {
                 WhatsApp 1: {formatBrazilPhone(waPrimary)}
               </a>
             ) : (
-              <span className="abba-badge abba-badge--pending-dark">
-                [PREENCHER: NEXT_PUBLIC_WHATSAPP_PRIMARY]
+              <span style={{ color: "var(--abba-on-dark-78)", fontSize: "13px" }}>
+                WhatsApp comercial disponível pelo telefone abaixo
               </span>
             )}
 

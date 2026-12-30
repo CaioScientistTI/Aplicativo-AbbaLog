@@ -21,7 +21,7 @@ interface GuidedQuoteFormProps {
   compact?: boolean;
 }
 
-const STEP_LABELS = ["1. Rota", "2. Carga", "3. Data", "4. Contato", "5. Resumo"];
+const STEP_LABELS = ["1. Rota", "2. Carga e data", "3. Seu contato"];
 
 const SERVICE_OPTIONS: { value: ServiceSlug | "fora-escopo"; label: string }[] = [
   { value: "transporte-de-cargas", label: "Transporte de Cargas" },
@@ -134,7 +134,7 @@ export function GuidedQuoteForm({
         return "Descreva brevemente o tipo de carga ou volume.";
       }
     }
-    if (currentStep === 4) {
+    if (currentStep === 3) {
       if (!contactName.trim()) return "Informe seu nome ou empresa.";
       const digits = whatsapp.replace(/\D/g, "");
       if (digits.length < 10) {
@@ -152,8 +152,8 @@ export function GuidedQuoteForm({
       return;
     }
     setError(null);
-    const nextStep = Math.min(5, step + 1);
-    if (nextStep === 5 && !summaryEdited) {
+    const nextStep = Math.min(3, step + 1);
+    if (nextStep === 3 && !summaryEdited) {
       setSummaryText(buildSummary());
     }
     trackEvent(
@@ -170,14 +170,14 @@ export function GuidedQuoteForm({
 
   async function handleSubmit() {
     ensureQuoteStarted();
-    const validationError = validateStep(4);
+    const validationError = validateStep(3);
     if (validationError) {
       setError(validationError);
-      setStep(4);
+      setStep(3);
       return;
     }
 
-    const finalMessage = (summaryText || buildSummary()).trim();
+    const finalMessage = (summaryEdited && summaryText ? summaryText : buildSummary()).trim();
     const attr = getStoredAttribution();
     setSubmitting(true);
     setError(null);
@@ -277,7 +277,7 @@ export function GuidedQuoteForm({
                 ? "Cotação preparada"
                 : isDisqualified
                   ? "Verificação de escopo"
-                  : `Etapa ${step} de 5 · ${STEP_LABELS[step - 1].slice(3)}`}
+                  : `Passo ${step} de 3 · ${STEP_LABELS[step - 1].slice(3)}`}
             </span>
           </div>
           <span className="abba-badge abba-badge--cyan">24h · Brasil</span>
@@ -288,7 +288,7 @@ export function GuidedQuoteForm({
             <div className="s1-progress" aria-hidden="true">
               <div
                 className="s1-progress__bar"
-                style={{ width: `${(step / 5) * 100}%` }}
+                style={{ width: `${(step / 3) * 100}%` }}
               />
             </div>
             <div className="s1-steps-row" role="tablist" aria-label="Etapas da cotação">
@@ -513,39 +513,8 @@ export function GuidedQuoteForm({
                 </div>
                 <div className="s1-form-row">
                   <div className="abba-field">
-                    <label htmlFor={`${formUid}-weight`} className="abba-label">
-                      Peso aproximado
-                    </label>
-                    <input
-                      id={`${formUid}-weight`}
-                      className="abba-input"
-                      value={weight}
-                      onChange={(e) => setWeight(e.target.value)}
-                      placeholder="Ex.: 1.500 kg"
-                    />
-                  </div>
-                  <div className="abba-field">
-                    <label htmlFor={`${formUid}-volume`} className="abba-label">
-                      Volume / paletes
-                    </label>
-                    <input
-                      id={`${formUid}-volume`}
-                      className="abba-input"
-                      value={volume}
-                      onChange={(e) => setVolume(e.target.value)}
-                      placeholder="Ex.: 4 paletes ou 12 m³"
-                    />
-                  </div>
-                </div>
-              </>
-            ) : null}
-
-            {step === 3 ? (
-              <>
-                <div className="s1-form-row">
-                  <div className="abba-field">
                     <label htmlFor={`${formUid}-date`} className="abba-label">
-                      Data desejada
+                      Data desejada (opcional)
                     </label>
                     <input
                       id={`${formUid}-date`}
@@ -571,6 +540,32 @@ export function GuidedQuoteForm({
                     </select>
                   </div>
                 </div>
+                <div className="s1-form-row">
+                  <div className="abba-field">
+                    <label htmlFor={`${formUid}-weight`} className="abba-label">
+                      Peso aproximado (opcional)
+                    </label>
+                    <input
+                      id={`${formUid}-weight`}
+                      className="abba-input"
+                      value={weight}
+                      onChange={(e) => setWeight(e.target.value)}
+                      placeholder="Ex.: 1.500 kg"
+                    />
+                  </div>
+                  <div className="abba-field">
+                    <label htmlFor={`${formUid}-volume`} className="abba-label">
+                      Volume / paletes (opcional)
+                    </label>
+                    <input
+                      id={`${formUid}-volume`}
+                      className="abba-input"
+                      value={volume}
+                      onChange={(e) => setVolume(e.target.value)}
+                      placeholder="Ex.: 4 paletes ou 12 m³"
+                    />
+                  </div>
+                </div>
                 <p
                   style={{
                     margin: 0,
@@ -578,13 +573,12 @@ export function GuidedQuoteForm({
                     color: "var(--abba-muted)",
                   }}
                 >
-                  A disponibilidade do veículo e o prazo final são confirmados
-                  pela equipe comercial após análise da rota.
+                  A disponibilidade do veículo e o valor real são confirmados pela equipe comercial após análise da rota.
                 </p>
               </>
             ) : null}
 
-            {step === 4 ? (
+            {step === 3 ? (
               <>
                 <div className="s1-form-row">
                   <div className="abba-field">
@@ -609,6 +603,7 @@ export function GuidedQuoteForm({
                     <input
                       id={`${formUid}-wa`}
                       type="tel"
+                      inputMode="numeric"
                       className={`abba-input ${error && whatsapp.replace(/\D/g, "").length < 10 ? "abba-input--error" : ""}`}
                       value={whatsapp}
                       onChange={(e) => {
@@ -626,8 +621,7 @@ export function GuidedQuoteForm({
                     color: "var(--abba-muted)",
                   }}
                 >
-                  Ao continuar, você concorda com o uso destes dados para retorno
-                  desta cotação conforme nossa{" "}
+                  Usamos seu telefone apenas para retornar esta cotação, conforme nossa{" "}
                   <Link
                     href="/privacidade"
                     style={{ textDecoration: "underline", color: "var(--abba-cyan)" }}
@@ -636,58 +630,67 @@ export function GuidedQuoteForm({
                   </Link>
                   .
                 </p>
-              </>
-            ) : null}
-
-            {step === 5 ? (
-              <div className="abba-field">
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "8px",
-                  }}
-                >
-                  <label htmlFor={`${formUid}-summary`} className="abba-label">
-                    Resumo editável antes de enviar
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSummaryText(buildSummary());
-                      setSummaryEdited(false);
-                    }}
+                <details style={{ marginTop: "4px" }}>
+                  <summary
                     style={{
-                      background: "none",
-                      border: "none",
-                      color: "var(--abba-cyan)",
-                      fontSize: "12px",
-                      fontWeight: 700,
                       cursor: "pointer",
-                      textDecoration: "underline",
+                      fontSize: "var(--text-xs)",
+                      fontWeight: 700,
+                      color: "var(--abba-cyan)",
                     }}
                   >
-                    Restaurar texto
-                  </button>
-                </div>
-                <textarea
-                  id={`${formUid}-summary`}
-                  rows={7}
-                  className="abba-input"
-                  style={{
-                    fontFamily: "var(--font-mono)",
-                    fontSize: "12px",
-                    lineHeight: 1.55,
-                    backgroundColor: "var(--abba-surface)",
-                  }}
-                  value={summaryText || buildSummary()}
-                  onChange={(e) => {
-                    setSummaryText(e.target.value);
-                    setSummaryEdited(true);
-                  }}
-                />
-              </div>
+                    Revisar ou editar mensagem do WhatsApp (opcional)
+                  </summary>
+                  <div className="abba-field" style={{ marginTop: "8px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                      }}
+                    >
+                      <label htmlFor={`${formUid}-summary`} className="abba-label">
+                        Resumo antes de enviar
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSummaryText(buildSummary());
+                          setSummaryEdited(false);
+                        }}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "var(--abba-cyan)",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                          textDecoration: "underline",
+                        }}
+                      >
+                        Restaurar texto
+                      </button>
+                    </div>
+                    <textarea
+                      id={`${formUid}-summary`}
+                      rows={6}
+                      className="abba-input"
+                      style={{
+                        fontFamily: "var(--font-mono)",
+                        fontSize: "12px",
+                        lineHeight: 1.55,
+                        backgroundColor: "var(--abba-surface)",
+                      }}
+                      value={summaryEdited ? summaryText : buildSummary()}
+                      onChange={(e) => {
+                        setSummaryText(e.target.value);
+                        setSummaryEdited(true);
+                      }}
+                    />
+                  </div>
+                </details>
+              </>
             ) : null}
 
             {error ? (
@@ -718,9 +721,9 @@ export function GuidedQuoteForm({
             </span>
           )}
 
-          {step < 5 ? (
+          {step < 3 ? (
             <Button variant="s1-primary" arrow onClick={handleNext}>
-              Continuar ({step + 1}/5)
+              {step === 1 ? "Continuar para carga" : "Continuar para contato"}
             </Button>
           ) : (
             <Button
@@ -729,7 +732,7 @@ export function GuidedQuoteForm({
               loading={submitting}
               onClick={handleSubmit}
             >
-              Gravar cotação e abrir WhatsApp
+              Enviar cotação e abrir WhatsApp
             </Button>
           )}
         </div>

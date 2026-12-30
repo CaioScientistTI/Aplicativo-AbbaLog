@@ -67,12 +67,6 @@ function formatElapsed(startedIso: string, nowMs: number): string {
   return `${h}:${m}`;
 }
 
-function formatClock(nowMs: number): string {
-  if (!nowMs) return "--:--";
-  const d = new Date(nowMs);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
 function formatIsoTime(iso: string | null): string {
   if (!iso) return "--:--";
   const d = new Date(iso);
@@ -129,8 +123,10 @@ export function EmployeeAppShell() {
   const [gpsPaused,setGpsPaused]=useState(false);
   const [tripExpenses,setTripExpenses]=useState<{tripId:number;items:TripExpenseDto[]}|null>(null);
   const [tripEvents,setTripEvents]=useState<{tripId:number;items:TripEventDto[]}|null>(null);
-  const [expenseSaving,setExpenseSaving]=useState(false);
-  const [deliveryTripId,setDeliveryTripId]=useState<number|null>(null);
+  const [expenseSaving, setExpenseSaving] = useState(false);
+  const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
+  const [confirmRevokeAll, setConfirmRevokeAll] = useState(false);
+  const [deliveryTripId, setDeliveryTripId] = useState<number | null>(null);
 
   const watchIdRef = useRef<number | null>(null);
 
@@ -638,9 +634,71 @@ export function EmployeeAppShell() {
   }
 
   async function handleAddExpense() {
-    if (!session || !activeServerTrip || !expenseAmount || expenseSaving) return; setExpenseSaving(true);
-    try { const coords=(!gpsPaused&&gpsConsent)?await getCurrentCoords():null; const saved=await apiRequest<TripExpenseDto>(`/trips/${activeServerTrip.id}/expenses/`,{method:"POST",token:session.token,body:{category:expenseCategory,direction:expenseDirection,city:expenseCity,amount:expenseAmount,lat:coords?.lat??null,lng:coords?.lng??null,client_sync_id:generateSyncId("expense")}}); setTripExpenses(prev=>({tripId:activeServerTrip.id,items:[...(prev?.tripId===activeServerTrip.id?prev.items:[]),saved]})); setExpenseAmount(""); setOpBanner({kind:"ok",text:coords?"Despesa registrada com marcador no mapa.":"Despesa registrada sem GPS; cidade ficou salva."}); }
-    catch(err){ setOpBanner({kind:"err",text:err instanceof Error?err.message:"Erro ao registrar despesa."}); } finally{setExpenseSaving(false);}
+    if (!session || (!activeServerTrip && !offlineActiveTrip) || expenseSaving) return;
+    const normalizedAmount = expenseAmount.trim().replace(",", ".");
+    const parsedAmount = Number(normalizedAmount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setOpBanner({ kind: "err", text: "Informe um valor válido em reais (ex.: 24,50)." });
+      return;
+    }
+
+    setExpenseSaving(true);
+    const syncId = generateSyncId("expense");
+    const coords = !gpsPaused && gpsConsent ? await getCurrentCoords() : null;
+    const payload = {
+      category: expenseCategory,
+      direction: expenseDirection,
+      city: expenseCity.trim(),
+      amount: parsedAmount.toFixed(2),
+      lat: coords?.lat ?? null,
+      lng: coords?.lng ?? null,
+      client_sync_id: syncId,
+    };
+
+    try {
+      const targetServerId = activeServerTrip?.id ?? offlineActiveTrip?.serverTripId;
+      if (targetServerId && navigator.onLine) {
+        const saved = await apiRequest<TripExpenseDto>(`/trips/${targetServerId}/expenses/`, {
+          method: "POST",
+          token: session.token,
+          body: payload,
+        });
+        setTripExpenses((prev) => ({
+          tripId: targetServerId,
+          items: [...(prev?.tripId === targetServerId ? prev.items : []), saved],
+        }));
+        setExpenseAmount("");
+        setExpenseSheetOpen(false);
+        setOpBanner({
+          kind: "ok",
+          text: coords
+            ? "Despesa registrada com marcador no mapa."
+            : "Despesa registrada na viagem.",
+        });
+        return;
+      }
+      throw new ApiError("Sem sinal", 0, { isNetworkError: true });
+    } catch (err) {
+      if (err instanceof ApiError && !err.isNetworkError && err.status >= 400 && err.status < 500) {
+        setOpBanner({ kind: "err", text: err.message });
+        return;
+      }
+      await enqueueOfflineAction({
+        id: syncId,
+        kind: "EXPENSE",
+        serverTripId: activeServerTrip?.id ?? offlineActiveTrip?.serverTripId,
+        localTripRef: offlineActiveTrip?.localRef,
+        payload,
+      });
+      setExpenseAmount("");
+      setExpenseSheetOpen(false);
+      setOpBanner({
+        kind: "warn",
+        text: "Sem sinal agora: despesa salva neste aparelho e será enviada quando voltar a internet.",
+      });
+    } finally {
+      setExpenseSaving(false);
+    }
   }
   async function handleManualGpsPing() {
     if (!session || (!activeServerTrip && !offlineActiveTrip)) return;
@@ -734,7 +792,7 @@ export function EmployeeAppShell() {
             </Link>
           </div>
 
-          <section className="rota-hero" aria-label="Frota Abba Log em rota"><Image src="/frota/scania-sider.webp" alt="" fill priority sizes="(max-width: 520px) 100vw, 420px" /><div className="rota-hero__content"><span className="rota-kicker">Rota Viva · Equipe</span><h2 className="rota-title">Sua jornada começa aqui.</h2><p className="rota-lead">Veículo, tempo, GPS e custos acompanhados com clareza, mesmo sem sinal.</p><span className="rota-chip">{online ? "● Conectado agora" : "● Offline, fila protegida"}</span></div><svg className="rota-route" viewBox="0 0 360 54" preserveAspectRatio="none" aria-hidden="true"><path d="M8 44 C80 8,150 52,225 22 S330 12,352 28"/><circle cx="8" cy="44" r="5"/><circle cx="352" cy="28" r="5"/></svg></section>
+          <section className="rota-hero" aria-label="Frota Abba Log em rota"><Image src="/frota/scania-sider.webp" alt="" fill priority sizes="(max-width: 520px) 100vw, 420px" /><div className="rota-hero__content"><span className="rota-kicker">Abba Log · Equipe</span><h2 className="rota-title">Sua jornada começa aqui.</h2><p className="rota-lead">Veículo, tempo, GPS e despesas acompanhados com clareza, mesmo sem sinal.</p><span className="rota-chip">{online ? "● Conectado agora" : "● Sem sinal — fila offline ativa"}</span></div></section>
           <div role="status" aria-live="polite" style={{display:"flex",justifyContent:"space-between",gap:"8px",fontSize:"12px",color:"rgba(255,255,255,0.82)"}}><span>{online ? "● Online" : "● Offline — registros ficam na fila do aparelho"}</span><span>{queueSnapshot.pendingCount + queueSnapshot.savedLocallyCount + queueSnapshot.failedCount} pendência(s)</span></div>
           <div className="a2-card rota-glass" style={{ padding: "20px", display: "grid", gap: "16px" }}>
             <div className="state-switch-bar" style={{ flexWrap: "wrap" }}>
@@ -854,7 +912,29 @@ export function EmployeeAppShell() {
                 />
               </div>
 
-              <div style={{display:"flex",justifyContent:"space-between",gap:"8px",alignItems:"center"}}><span id="pin-help" style={{fontSize:"12px",color:"var(--abba-on-dark-72)"}}>Use 4 a 8 números. Nunca compartilhe seu PIN.</span><button type="button" onClick={() => setShowPin(v => !v)} aria-pressed={showPin} style={{color:"var(--abba-yellow)",fontWeight:700}}>{showPin ? "Ocultar PIN" : "Mostrar PIN"}</button></div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                <span id="pin-help" style={{ fontSize: "12px", color: "var(--abba-on-dark-78)" }}>
+                  Use 4 a 8 números. Nunca compartilhe seu PIN.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowPin((v) => !v)}
+                  aria-pressed={showPin}
+                  style={{
+                    background: "var(--abba-navy-surface)",
+                    border: "1px solid var(--abba-cyan-bright)",
+                    color: "var(--abba-on-dark)",
+                    borderRadius: "8px",
+                    padding: "8px 12px",
+                    minHeight: "40px",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {showPin ? "Ocultar PIN" : "Ver PIN"}
+                </button>
+              </div>
               {authMode === "register" ? (<div className="abba-field"><label htmlFor="app-pin-confirmation" className="a2-metric-label">Confirme seu PIN</label><input id="app-pin-confirmation" type={showPin ? "text" : "password"} inputMode="numeric" pattern="[0-9]{4,8}" maxLength={8} required className="abba-input" value={pinConfirmation} onChange={(e) => setPinConfirmation(e.target.value.replace(/\D/g, ""))} autoComplete="new-password" /></div>) : null}
               {authError ? (
                 <div className="abba-alert-error" role="alert">
@@ -876,15 +956,15 @@ export function EmployeeAppShell() {
 
               <Button type="submit" variant="a2-primary" fullWidth loading={authLoading} arrow>
                 {authMode === "register"
-                  ? "Criar conta e entrar"
+                  ? "Criar acesso e entrar"
                   : authMode === "bootstrap"
                     ? "Provisionar Gestor inicial"
                     : "Entrar no aplicativo"}
               </Button>
             </form>
 
-            <p style={{ margin: 0, fontSize: "12px", color: "var(--abba-on-dark-75)", lineHeight: 1.5 }}>
-              PIN com hash criptográfico e proteção contra tentativas excessivas. Cadastro comum entra automaticamente e nunca concede Gestor; a gestão pode bloquear ou excluir acesso suspeito. Ao enviar, seus dados são usados só para acesso e operação, conforme a <Link href="/privacidade" style={{color:"var(--abba-yellow)",fontWeight:700}}>Política de Privacidade</Link>.
+            <p style={{ margin: 0, fontSize: "12px", color: "var(--abba-on-dark-78)", lineHeight: 1.5 }}>
+              Seu PIN é pessoal e o acesso bloqueia após várias tentativas erradas. Cadastro por aqui libera apenas Motorista ou Ajudante — nunca Gestor. Seus dados são usados só para acesso e operação, conforme a <Link href="/privacidade" style={{ color: "var(--abba-yellow)", fontWeight: 700 }}>Política de Privacidade</Link>.
             </p>
             <details><summary style={{cursor:"pointer",color:"var(--abba-yellow)",fontWeight:700}}>Esqueci meu PIN ou preciso de ajuda</summary><p style={{fontSize:"12px",lineHeight:1.5,color:"rgba(255,255,255,0.82)"}}>Por segurança, a recuperação é assistida pela gestão e não confirma se uma conta existe. Não envie seu PIN. <a href={`https://wa.me/${SITE_CONFIG.getWhatsappPrimaryDigits()}?text=${encodeURIComponent("Olá, preciso de ajuda com acesso ao app da equipe Abba Log.")}`} target="_blank" rel="noopener noreferrer" style={{color:"var(--abba-yellow)",fontWeight:700}}>Pedir ajuda no WhatsApp</a>.</p></details>
           </div>
@@ -970,34 +1050,18 @@ export function EmployeeAppShell() {
             type="button"
             onClick={() => void handleLogout(false)}
             style={{
-              background: "rgba(255,255,255,0.08)",
+              background: "var(--abba-navy-surface)",
               border: "1px solid var(--abba-navy-border)",
               color: "var(--abba-on-dark)",
               borderRadius: "8px",
-              padding: "6px 10px",
+              padding: "8px 12px",
+              minHeight: "38px",
               fontSize: "12px",
               fontWeight: 700,
               cursor: "pointer",
             }}
           >
             Sair
-          </button>
-          <button
-            type="button"
-            title="Encerrar todas as sessões ativas em todos os dispositivos"
-            onClick={() => void handleLogout(true)}
-            style={{
-              background: "transparent",
-              border: "1px solid rgba(255,255,255,0.22)",
-              color: "var(--abba-on-dark-78)",
-              borderRadius: "8px",
-              padding: "6px 8px",
-              fontSize: "11px",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            Revogar
           </button>
         </div>
       </header>
@@ -1155,21 +1219,20 @@ export function EmployeeAppShell() {
               </h1>
             </div>
 
-            {/* Hora atual e tempo de jornada */}
-            <div className="a2-clock-grid">
-              <div className="a2-card rota-glass rota-card">
-                <div className="a2-metric-label">Hora atual</div>
-                <div className="a2-metric-value rota-big">{formatClock(nowMs)}</div>
-              </div>
-              <div className="a2-card rota-glass rota-card">
+            {/* Tempo de jornada (sem repetir o relógio do aparelho) */}
+            <div className="a2-card rota-glass rota-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+              <div>
                 <div className="a2-metric-label">Tempo de jornada</div>
                 <div
-                  className="a2-metric-value"
+                  className="a2-metric-value rota-big"
                   style={{ color: isRunning ? "var(--abba-yellow)" : "var(--abba-on-dark)" }}
                 >
                   {currentStartIso ? formatElapsed(currentStartIso, nowMs) : "00:00"}
                 </div>
               </div>
+              <span className={isRunning ? "abba-badge abba-badge--yellow" : "abba-badge abba-badge--pending-dark"}>
+                {isRunning ? "Em operação" : "Aguardando início"}
+              </span>
             </div>
 
             {!isRunning ? (
@@ -1385,8 +1448,24 @@ export function EmployeeAppShell() {
                       </div>
                     </div>
 
-                    <div className="a2-card rota-glass" style={{display:"grid",gap:"8px"}}><strong>Registrar gasto da rota</strong><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px"}}><select className="abba-input" value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)} aria-label="Categoria da despesa"><option value="PEDAGIO">Pedágio</option><option value="COMBUSTIVEL">Combustível</option><option value="ALIMENTACAO">Alimentação</option><option value="MANUTENCAO">Manutenção</option><option value="OUTRO">Outro</option></select><select className="abba-input" value={expenseDirection} onChange={e=>setExpenseDirection(e.target.value)} aria-label="Sentido"><option value="IDA">Ida</option><option value="VOLTA">Volta</option></select><input aria-label="Cidade da despesa" className="abba-input" placeholder="Cidade" value={expenseCity} onChange={e=>setExpenseCity(e.target.value)} /><input id="expense-amount" aria-label="Valor da despesa em reais" className="abba-input" type="number" min="0" step="0.01" placeholder="Valor R$" value={expenseAmount} onChange={e=>setExpenseAmount(e.target.value)} /></div><Button variant="a2-ghost" fullWidth loading={expenseSaving} onClick={handleAddExpense}>Salvar despesa</Button></div>
-                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}><Button variant="a2-primary" fullWidth onClick={()=>{setExpenseCategory("PEDAGIO");document.getElementById("expense-amount")?.focus();}}>＋ Pedágio</Button><Button variant="a2-ghost" fullWidth onClick={()=>setGpsPaused(v=>!v)}>{gpsPaused?"Retomar GPS":"Pausar GPS"}</Button></div>
+                    <Button
+                      variant="a2-primary"
+                      fullWidth
+                      onClick={() => {
+                        setExpenseCategory("PEDAGIO");
+                        setExpenseSheetOpen(true);
+                      }}
+                    >
+                      + Lançar pedágio ou despesa
+                    </Button>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                      <Button variant="a2-ghost" fullWidth onClick={() => setTab("entregas")}>
+                        Canhoto digital
+                      </Button>
+                      <Button variant="a2-ghost" fullWidth onClick={() => setGpsPaused((v) => !v)}>
+                        {gpsPaused ? "Retomar GPS" : "Pausar GPS"}
+                      </Button>
+                    </div>
                     <Button variant="a2-ghost" fullWidth onClick={handleManualGpsPing}>
                       Atualizar ponto GPS agora
                     </Button>
@@ -1510,10 +1589,28 @@ export function EmployeeAppShell() {
           </div>
         ) : null}
 
-        {/* ABA 3: VIAGEM — Resumo Auditável (distância × custo/km × fator) */}
+        {/* ABA 3: VIAGEM — Resumo operacional */}
         {tab === "viagem" ? (
           <div style={{ display: "grid", gap: "14px" }}>
-            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Resumo da viagem</h2><div className="rota-quick"><button type="button" onClick={() => setTab("inicio")}>Ir ao Início para pedágio/despesa</button><button type="button" onClick={() => setTab("jornada")}>Ver jornadas</button></div>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Resumo da viagem</h2>
+            <div className="rota-quick">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isRunning) {
+                    setExpenseCategory("PEDAGIO");
+                    setExpenseSheetOpen(true);
+                  } else {
+                    setTab("inicio");
+                  }
+                }}
+              >
+                {isRunning ? "+ Lançar pedágio ou despesa" : "Ir ao Início"}
+              </button>
+              <button type="button" onClick={() => setTab("entregas")}>
+                Canhoto digital
+              </button>
+            </div>
 
             {!latestTrip ? (
               <StateCard
@@ -1521,76 +1618,360 @@ export function EmployeeAppShell() {
                 theme="dark"
                 eyebrow="Sem viagem"
                 title="Nenhuma viagem concluída ou ativa"
-                description="Próximo passo: inicie uma jornada no Início. Distância, tempo e custo com fórmula clara aparecem aqui."
+                description="Próximo passo: inicie uma jornada no Início. Distância, rota e despesas lançadas aparecem aqui."
                 action={<button type="button" className="abba-btn abba-btn--a2-primary" onClick={() => setTab("inicio")}>Ir ao Início e começar</button>}
               />
             ) : (
-              <div className="a2-card rota-glass rota-card" style={{ display: "grid", gap: "14px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span className="a2-metric-label">Viagem #{latestTrip.id}</span>
-                  <span className="abba-badge abba-badge--yellow">{tripStatusLabel(latestTrip.status)}</span>
-                </div>
+              (() => {
+                const currentTripExpenses =
+                  tripExpenses?.tripId === latestTrip.id ? tripExpenses.items : [];
+                const currentTripEvents =
+                  tripEvents?.tripId === latestTrip.id ? tripEvents.items : [];
+                const driverExpensesTotal = currentTripExpenses.reduce(
+                  (acc, item) => acc + (Number(item.amount) || 0),
+                  0
+                );
+                return (
+                  <div className="a2-card rota-glass rota-card" style={{ display: "grid", gap: "14px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span className="a2-metric-label">Viagem #{latestTrip.id}</span>
+                      <span className="abba-badge abba-badge--yellow">{tripStatusLabel(latestTrip.status)}</span>
+                    </div>
 
-                <div className="a2-clock-grid">
-                  <div>
-                    <div className="a2-metric-label">Distância</div>
-                    <div className="a2-metric-value rota-big">{latestTrip.distance_km} km</div>
-                  </div>
-                  <div>
-                    <div className="a2-metric-label">Custo calculado</div>
-                    <div className="a2-metric-value" style={{ color: "var(--abba-yellow)" }}>
-                      {tariffLabel(latestTrip.calculated_cost)}
+                    <div className="a2-clock-grid">
+                      <div>
+                        <div className="a2-metric-label">Distância</div>
+                        <div className="a2-metric-value rota-big">{latestTrip.distance_km} km</div>
+                      </div>
+                      {isGestor ? (
+                        <div>
+                          <div className="a2-metric-label">Custo calculado</div>
+                          <div className="a2-metric-value" style={{ color: "var(--abba-yellow)" }}>
+                            {tariffLabel(latestTrip.calculated_cost)}
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="a2-metric-label">Despesas lançadas</div>
+                          <div className="a2-metric-value" style={{ color: "var(--abba-yellow)" }}>
+                            R$ {driverExpensesTotal.toFixed(2).replace(".", ",")}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <TripTrailMap
+                      points={latestTrip.gps_points}
+                      tripId={latestTrip.id}
+                      expenses={currentTripExpenses}
+                      events={currentTripEvents}
+                    />
+                    <div style={{ fontSize: "12px", color: "var(--abba-on-dark-88)", borderTop: "1px solid var(--abba-navy-border)", paddingTop: "10px", display: "grid", gap: "4px" }}>
+                      {isGestor ? (
+                        <div>
+                          <strong>Cálculo gerencial:</strong> {latestTrip.distance_km} km ×{" "}
+                          {latestTrip.applied_cost_per_km ? `R$ ${latestTrip.applied_cost_per_km}/km` : "tarifa não cadastrada"}{" "}
+                          · fator regional {latestTrip.applied_region_factor}
+                        </div>
+                      ) : (
+                        <div>
+                          <strong>Despesas na viagem:</strong> {currentTripExpenses.length} lançamento(s)
+                        </div>
+                      )}
+                      <div>
+                        <strong>Placa / Eixos:</strong>{" "}
+                        {latestTrip.vehicle_plate
+                          ? `${latestTrip.vehicle_plate} (${latestTrip.vehicle_axles} eixos)`
+                          : "Não aplicável"}
+                      </div>
+                      <div>
+                        <strong>Pontos GPS gravados:</strong> {latestTrip.gps_points.length}
+                      </div>
+                      {latestTrip.occurrences ? (
+                        <div>
+                          <strong>Ocorrências:</strong> {latestTrip.occurrences}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
-                </div>
-
-                <TripTrailMap points={latestTrip.gps_points} tripId={latestTrip.id} expenses={tripExpenses?.tripId===trips[0].id?tripExpenses.items:[]} events={tripEvents?.tripId===trips[0].id?tripEvents.items:[]} />
-                <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.8)", borderTop: "1px solid var(--abba-navy-border)", paddingTop: "10px", display: "grid", gap: "4px" }}>
-                  <div>
-                    <strong>Como foi calculado:</strong> {latestTrip.distance_km} km ×{" "}
-                    {latestTrip.applied_cost_per_km ? `R$ ${latestTrip.applied_cost_per_km}/km` : "tarifa ainda não definida pela gestão"}{" "}
-                    · ajuste regional {latestTrip.applied_region_factor}
-                  </div>
-                  <div>
-                    <strong>Placa / Eixos:</strong>{" "}
-                    {latestTrip.vehicle_plate
-                      ? `${latestTrip.vehicle_plate} (${latestTrip.vehicle_axles} eixos)`
-                      : "Não aplicável"}
-                  </div>
-                  <div>
-                    <strong>Pontos GPS gravados:</strong> {latestTrip.gps_points.length}
-                  </div>
-                  {latestTrip.occurrences ? (
-                    <div>
-                      <strong>Ocorrências:</strong> {latestTrip.occurrences}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
+                );
+              })()
             )}
           </div>
         ) : null}
         {tab === "entregas" ? (
           <div style={{ display: "grid", gap: "14px" }}>
             <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Entregas</h2>
-            {trips.length ? <><label>Viagem da entrega<select aria-label="Viagem da entrega" value={deliveryTripId ?? latestTrip?.id ?? ""} onChange={(e)=>setDeliveryTripId(Number(e.target.value))} style={{width:"100%",minHeight:44,marginTop:6}}>{trips.slice(0,12).map((t)=><option key={t.id} value={t.id}>#{t.id} · {t.destination_label || t.customer_name || "Operação"} · {tripStatusLabel(t.status)}</option>)}</select></label><DeliveryProofCard key={deliveryTripId ?? latestTrip?.id} tripId={deliveryTripId ?? latestTrip!.id} trackingCode={trips.find((t)=>t.id===(deliveryTripId ?? latestTrip?.id))?.tracking_code} /></> : <StateCard kind="empty" theme="dark" eyebrow="Sem viagem" title="Nenhuma viagem para entregar" description="Inicie uma jornada no Início; o canhoto aparece aqui." action={<button type="button" className="abba-btn abba-btn--a2-primary" onClick={() => setTab("inicio")}>Ir ao Início</button>} />}
+            {trips.length || offlineActiveTrip ? (
+              <>
+                {trips.length ? (
+                  <div className="abba-field">
+                    <label htmlFor="delivery-trip-select" className="a2-metric-label">
+                      Viagem da entrega
+                    </label>
+                    <select
+                      id="delivery-trip-select"
+                      className="abba-input"
+                      aria-label="Viagem da entrega"
+                      value={deliveryTripId ?? latestTrip?.id ?? ""}
+                      onChange={(e) => setDeliveryTripId(Number(e.target.value))}
+                    >
+                      {trips.slice(0, 12).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          #{t.id} · {t.destination_label || t.customer_name || "Operação"} · {tripStatusLabel(t.status)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+                <DeliveryProofCard
+                  key={deliveryTripId ?? latestTrip?.id ?? offlineActiveTrip?.localRef ?? "offline"}
+                  tripId={deliveryTripId ?? latestTrip?.id ?? offlineActiveTrip?.serverTripId}
+                  localTripRef={offlineActiveTrip?.localRef}
+                  trackingCode={trips.find((t) => t.id === (deliveryTripId ?? latestTrip?.id))?.tracking_code}
+                />
+              </>
+            ) : (
+              <StateCard
+                kind="empty"
+                theme="dark"
+                eyebrow="Sem viagem"
+                title="Nenhuma viagem para entregar"
+                description="Inicie uma jornada no Início; o canhoto aparece aqui."
+                action={<button type="button" className="abba-btn abba-btn--a2-primary" onClick={() => setTab("inicio")}>Ir ao Início</button>}
+              />
+            )}
           </div>
         ) : null}
         {tab === "perfil" ? (
           <div style={{ display: "grid", gap: "14px" }}>
-            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Perfil</h2>
-            <div className="a2-card rota-glass rota-card" style={{ display: "grid", gap: 8 }}>
-              <strong>{emp.name}</strong>
-              <span>Matrícula {emp.matricula ?? "—"} · {roleLabel(emp.role)}</span>
-              <span>Permissões: {emp.role === "GESTOR" ? "operação completa, usuários, custos e relatórios" : "suas viagens, despesas, ocorrências e entregas"}</span>
-              <span>GPS: {gpsConsent ? "consentido" : "não consentido"} · {online ? "online" : "offline"} · {queueSnapshot.pendingCount} pendência(s)</span>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Perfil e Privacidade</h2>
+            <div className="a2-card rota-glass rota-card" style={{ display: "grid", gap: "10px" }}>
+              <div>
+                <strong style={{ display: "block", fontSize: "17px" }}>{emp.name}</strong>
+                <span style={{ fontSize: "13px", color: "var(--abba-on-dark-78)" }}>
+                  Matrícula {emp.matricula ?? "—"} · {roleLabel(emp.role)}
+                </span>
+              </div>
+              <span style={{ fontSize: "13px", color: "var(--abba-on-dark-78)" }}>
+                Permissões: {emp.role === "GESTOR" ? "operação completa, usuários, custos e relatórios" : "suas viagens, despesas, ocorrências e entregas"}
+              </span>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "var(--abba-navy-deep)",
+                  border: "1px solid var(--abba-navy-border)",
+                }}
+              >
+                <div style={{ fontSize: "13px" }}>
+                  <strong style={{ display: "block" }}>Consentimento de GPS (LGPD)</strong>
+                  <span style={{ fontSize: "12px", color: "var(--abba-on-dark-75)" }}>
+                    {gpsConsent ? "Ativo somente durante jornada aberta" : "Desativado (você pode ativar quando quiser)"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={gpsConsent}
+                  onClick={() => setGpsConsent((v) => !v)}
+                  className={gpsConsent ? "abba-badge abba-badge--yellow" : "abba-badge abba-badge--pending-dark"}
+                  style={{ minHeight: "36px", padding: "6px 12px", cursor: "pointer", border: "1px solid var(--abba-navy-border)" }}
+                >
+                  {gpsConsent ? "Ativo" : "Desativado"}
+                </button>
+              </div>
+              <span style={{ fontSize: "12px", color: "var(--abba-on-dark-75)" }}>
+                Conexão: {online ? "online" : "sem sinal"} · {unsyncedCount} item(ns) na fila offline
+              </span>
             </div>
+
+            <div className="a2-card rota-glass rota-card" style={{ display: "grid", gap: "10px" }}>
+              <strong style={{ fontSize: "14px", color: "var(--abba-danger-on-dark)" }}>
+                Segurança do aparelho
+              </strong>
+              <span style={{ fontSize: "12px", color: "var(--abba-on-dark-78)" }}>
+                Perdeu o celular ou trocou de aparelho? Encerre todas as sessões abertas desta matrícula.
+              </span>
+              {!confirmRevokeAll ? (
+                <Button
+                  variant="a2-ghost"
+                  fullWidth
+                  onClick={() => setConfirmRevokeAll(true)}
+                >
+                  Sair de todos os aparelhos
+                </Button>
+              ) : (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                  <Button
+                    variant="a2-ghost"
+                    fullWidth
+                    onClick={() => setConfirmRevokeAll(false)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    variant="a2-stop"
+                    fullWidth
+                    onClick={() => {
+                      setConfirmRevokeAll(false);
+                      void handleLogout(true);
+                    }}
+                  >
+                    Confirmar saída geral
+                  </Button>
+                </div>
+              )}
+            </div>
+
             <PwaInstallCard />
           </div>
         ) : null}
       </main>
 
-      {/* Navegação inferior fixa A2: Início · Jornada · Viagem */}
+      {/* Bottom Sheet de Despesa em 3 Toques (online e offline) */}
+      {expenseSheetOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="expense-sheet-title"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 80,
+            background: "rgba(3, 19, 38, 0.82)",
+            display: "flex",
+            alignItems: "flex-end",
+            justifyContent: "center",
+          }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: "520px",
+              background: "var(--abba-navy)",
+              borderTop: "3px solid var(--abba-yellow)",
+              borderRadius: "20px 20px 0 0",
+              padding: "18px 16px calc(env(safe-area-inset-bottom, 12px) + 20px)",
+              display: "grid",
+              gap: "14px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
+              <h3 id="expense-sheet-title" style={{ margin: 0, fontSize: "18px", fontWeight: 800 }}>
+                Lançar despesa em 3 toques
+              </h3>
+              <button
+                type="button"
+                onClick={() => setExpenseSheetOpen(false)}
+                style={{
+                  background: "var(--abba-navy-surface)",
+                  border: "1px solid var(--abba-navy-border)",
+                  color: "var(--abba-on-dark)",
+                  borderRadius: "8px",
+                  padding: "8px 12px",
+                  minHeight: "38px",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Fechar
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gap: "6px" }}>
+              <span className="a2-metric-label" style={{ color: "var(--abba-yellow)" }}>
+                1. O que você pagou?
+              </span>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                {(
+                  [
+                    ["PEDAGIO", "Pedágio"],
+                    ["COMBUSTIVEL", "Combustível"],
+                    ["ALIMENTACAO", "Alimentação"],
+                    ["MANUTENCAO", "Manutenção"],
+                    ["OUTRO", "Outro"],
+                  ] as const
+                ).map(([val, label]) => {
+                  const active = expenseCategory === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setExpenseCategory(val)}
+                      style={{
+                        minHeight: "46px",
+                        borderRadius: "10px",
+                        border: active ? "2px solid var(--abba-yellow)" : "1px solid var(--abba-navy-border)",
+                        background: active ? "var(--abba-yellow)" : "var(--abba-navy-deep)",
+                        color: active ? "var(--abba-navy)" : "var(--abba-on-dark)",
+                        fontSize: "14px",
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="abba-field">
+              <label htmlFor="expense-amount" className="a2-metric-label" style={{ color: "var(--abba-yellow)" }}>
+                2. Valor (R$)
+              </label>
+              <input
+                id="expense-amount"
+                aria-label="Valor da despesa em reais"
+                className="abba-input"
+                type="text"
+                inputMode="decimal"
+                placeholder="Ex.: 24,50"
+                value={expenseAmount}
+                onChange={(e) => setExpenseAmount(e.target.value)}
+                style={{ fontSize: "20px", fontWeight: 800 }}
+              />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.2fr", gap: "8px" }}>
+              <select
+                className="abba-input"
+                value={expenseDirection}
+                onChange={(e) => setExpenseDirection(e.target.value)}
+                aria-label="Sentido"
+              >
+                <option value="IDA">Ida</option>
+                <option value="VOLTA">Volta</option>
+              </select>
+              <input
+                aria-label="Cidade da despesa (opcional)"
+                className="abba-input"
+                placeholder="Cidade (opcional)"
+                value={expenseCity}
+                onChange={(e) => setExpenseCity(e.target.value)}
+              />
+            </div>
+
+            <Button
+              variant="a2-primary"
+              fullWidth
+              loading={expenseSaving}
+              onClick={() => void handleAddExpense()}
+            >
+              3. Salvar despesa
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Navegação inferior fixa A2 */}
       <nav
         className="a2-tabbar rota-tabbar"
         aria-label="Navegação inferior do aplicativo"

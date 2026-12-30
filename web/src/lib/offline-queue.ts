@@ -1,6 +1,12 @@
 import { ApiError, apiRequest, type TripDto } from "./app-api";
 
-export type OfflineActionKind = "START_TRIP" | "GPS_POINT" | "PHOTO" | "STOP_TRIP";
+export type OfflineActionKind =
+  | "START_TRIP"
+  | "GPS_POINT"
+  | "PHOTO"
+  | "EXPENSE"
+  | "DELIVERY_PROOF"
+  | "STOP_TRIP";
 
 export type OfflineSyncStatus =
   | "saved_locally"
@@ -575,6 +581,16 @@ export async function flushOfflineQueue(options?: {
             });
           } else if (item.kind === "PHOTO") {
             await executor(`/trips/${targetTripId}/photos/`, {
+              method: "POST",
+              body: { ...item.payload, client_sync_id: item.id },
+            });
+          } else if (item.kind === "EXPENSE") {
+            await executor(`/trips/${targetTripId}/expenses/`, {
+              method: "POST",
+              body: { ...item.payload, client_sync_id: item.id },
+            });
+          } else if (item.kind === "DELIVERY_PROOF") {
+            await executor(`/trips/${targetTripId}/delivery-proof/`, {
               method: "POST",
               body: { ...item.payload, client_sync_id: item.id },
             });

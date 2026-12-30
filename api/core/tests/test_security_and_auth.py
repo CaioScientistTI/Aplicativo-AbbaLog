@@ -245,3 +245,46 @@ class MatriculaTests(TestCase):
         self.assertEqual(out.status_code,200)
         self.assertEqual(self.client.get("/api/v1/auth/me/",**auth_headers(reg["token"])).status_code,401)
         self.assertEqual(self.client.post("/api/v1/auth/login/",{"identifier":str(reg["employee"]["matricula"]),"pin":"9753"},content_type="application/json").status_code,200)
+
+    def test_public_lead_post_returns_no_store_header(self):
+        resp = self.client.post(
+            "/api/v1/leads/",
+            {
+                "service": "transporte-de-cargas",
+                "origin": "Campinas / SP",
+                "destination": "Curitiba / PR",
+                "cargo_type": "4 paletes",
+                "contact_name": "Cliente Teste",
+                "whatsapp": "(19) 99168-9800",
+                "summary_text": "Resumo teste",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.headers.get("Cache-Control"), "no-store")
+
+    def test_anonymized_deleted_employee_does_not_receive_fixed_zero_pin(self):
+        _, gt = bootstrap_test_gestor(self.client)
+        reg = self.client.post(
+            "/api/v1/auth/register/",
+            {"name": "Exclusao Anonimizada", "role": "AJUDANTE", "pin": "4826"},
+            content_type="application/json",
+        ).json()
+        emp_id = reg["employee"]["id"]
+        # Cria uma viagem para acionar o caminho de anonimizacao com historico
+        self.client.post(
+            "/api/v1/trips/",
+            {"client_sync_id": "sync-del-anon-1", "service_description": "Apoio"},
+            content_type="application/json",
+            **auth_headers(reg["token"]),
+        )
+        del_resp = self.client.delete(
+            f"/api/v1/employees/{emp_id}/",
+            **auth_headers(gt),
+        )
+        self.assertEqual(del_resp.status_code, 200)
+        self.assertTrue(del_resp.json()["anonymized"])
+        emp = Employee.objects.get(pk=emp_id)
+        self.assertFalse(emp.verify_pin("00000000"))
+        self.assertFalse(emp.verify_pin("4826"))
+

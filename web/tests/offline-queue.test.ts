@@ -177,3 +177,59 @@ test("erro permanente 409 marca item como failed e retryFailedOfflineActions rea
   assert.equal(snap2.failedCount, 0);
   assert.equal(snap2.pendingCount, 1);
 });
+
+test("sincroniza EXPENSE e DELIVERY_PROOF offline vinculados a START_TRIP com client_sync_id", async () => {
+  const store = new MemoryOrLocalStorageStore(false);
+  const localRef = "local-trip-exp-proof";
+
+  await enqueueOfflineAction(
+    {
+      id: "sync-start-ep",
+      kind: "START_TRIP",
+      localTripRef: localRef,
+      payload: { vehicle: 3, gps_consent_confirmed: true },
+      isOnlineNow: false,
+    },
+    store
+  );
+  await enqueueOfflineAction(
+    {
+      id: "sync-exp-1",
+      kind: "EXPENSE",
+      localTripRef: localRef,
+      payload: { category: "PEDAGIO", direction: "IDA", city: "Jundiai", amount: "24.80" },
+      isOnlineNow: false,
+    },
+    store
+  );
+  await enqueueOfflineAction(
+    {
+      id: "sync-proof-1",
+      kind: "DELIVERY_PROOF",
+      localTripRef: localRef,
+      payload: { receiver_name: "Carlos M.", signature_data_url: "data:image/png;base64,AAA" },
+      isOnlineNow: false,
+    },
+    store
+  );
+
+  const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
+  const executor: OfflineApiExecutor = async <T>(
+    path: string,
+    opts: { method: string; body?: unknown }
+  ): Promise<T> => {
+    calls.push({ path, body: (opts.body || {}) as Record<string, unknown> });
+    if (path === "/trips/") return { id: 108 } as T;
+    return { ok: true } as T;
+  };
+
+  const res = await flushOfflineQueue({ store, executor });
+  assert.equal(res.synced, 3);
+  assert.equal(res.remaining, 0);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].path, "/trips/108/expenses/");
+  assert.equal(calls[1].body.client_sync_id, "sync-exp-1");
+  assert.equal(calls[2].path, "/trips/108/delivery-proof/");
+  assert.equal(calls[2].body.client_sync_id, "sync-proof-1");
+});
+

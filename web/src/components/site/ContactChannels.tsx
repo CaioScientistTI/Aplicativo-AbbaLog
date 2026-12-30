@@ -29,10 +29,8 @@ export function ContactChannels() {
             <span className="abba-btn__arrow" aria-hidden="true">→</span>
           </a>
         ) : (
-          <div style={{ marginTop: "8px" }}>
-            <span className="abba-badge abba-badge--pending">
-              [PREENCHER: NEXT_PUBLIC_WHATSAPP_PRIMARY]
-            </span>
+          <div style={{ marginTop: "8px", fontSize: "var(--text-sm)", color: "var(--abba-muted)" }}>
+            Atendimento comercial disponível pelos telefones abaixo.
           </div>
         )}
       </div>

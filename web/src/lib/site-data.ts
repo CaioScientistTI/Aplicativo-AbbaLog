@@ -109,7 +109,7 @@ export function formatBrazilPhone(digits: string): string {
 
 export const HOME_FAQS: FaqItem[] = [
   {
-    question: "Quais dados agiliza o orçamento de frete ou mudança?",
+    question: "Quais informações agilizam o orçamento de frete ou mudança?",
     answer:
       "Informe cidade ou CEP de origem e destino, tipo de carga, peso ou volume aproximados e a data desejada. Nossa cotação guiada organiza essas informações antes de abrir o WhatsApp comercial.",
   },

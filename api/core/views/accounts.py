@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import secrets
+
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
@@ -392,7 +394,7 @@ def employee_delete(request, pk: int):
         if has_history:
             emp.name = f"Usuário removido #{emp.id}"
             emp.approval_status = Employee.ApprovalStatus.BLOQUEADO
-            emp.set_pin("00000000")
+            emp.set_pin(secrets.token_hex(16))
             emp.save(update_fields=["name", "normalized_name", "approval_status", "pin_hash", "updated_at"])
             return Response({"status": "deleted", "employee_id": pk, "anonymized": True})
         emp.delete()

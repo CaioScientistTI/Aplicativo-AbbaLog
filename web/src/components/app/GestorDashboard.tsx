@@ -88,8 +88,13 @@ export function GestorDashboard() {
   const [adjustTripId, setAdjustTripId] = useState<number | null>(null);
   const [adjustDistanceKm, setAdjustDistanceKm] = useState("");
   const [adjustReason, setAdjustReason] = useState("");
+  const [pinModalTarget, setPinModalTarget] = useState<{ id: number; name: string } | null>(null);
+  const [pinDraft, setPinDraft] = useState("");
+  const [pinConfirmDraft, setPinConfirmDraft] = useState("");
+  const [pinModalError, setPinModalError] = useState<string | null>(null);
+  const [pinSaving, setPinSaving] = useState(false);
 
-  // Formulários de cadastro ([PREENCHER] configuráveis pelo gestor)
+  // Formulários de cadastro operacional configuráveis pelo gestor
   const [newPlate, setNewPlate] = useState("");
   const [newModel, setNewModel] = useState("");
   const [newBodyType, setNewBodyType] = useState("BAU");
@@ -295,11 +300,47 @@ export function GestorDashboard() {
     }
   }
 
-  async function handleResetPin(empId: number, empName: string) {
-    const pin = window.prompt(`Novo PIN numérico (4 a 8 dígitos) para ${empName}:`);
-    if (!pin) return;
-    if (window.prompt("Confirme o novo PIN:") !== pin) { setFeedback({kind:"err",text:"PINs não conferem."}); return; }
-    try { await apiRequest(`/employees/${empId}/reset-pin/`, { method: "POST", body: { pin }, token }); setFeedback({kind:"ok",text:`PIN de ${empName} redefinido; sessões revogadas.`}); await loadAll(token); } catch(err) { setFeedback({kind:"err",text:err instanceof Error?err.message:"Erro ao redefinir PIN."}); }
+  function handleResetPin(empId: number, empName: string) {
+    setPinModalTarget({ id: empId, name: empName });
+    setPinDraft("");
+    setPinConfirmDraft("");
+    setPinModalError(null);
+  }
+
+  async function handleConfirmResetPin(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!pinModalTarget || pinSaving) return;
+    const cleanPin = pinDraft.replace(/\D/g, "");
+    const cleanConfirm = pinConfirmDraft.replace(/\D/g, "");
+    if (cleanPin.length < 4 || cleanPin.length > 8) {
+      setPinModalError("Informe um PIN numérico de 4 a 8 dígitos.");
+      return;
+    }
+    if (cleanPin !== cleanConfirm) {
+      setPinModalError("Os dois PINs não conferem.");
+      return;
+    }
+    setPinSaving(true);
+    setPinModalError(null);
+    try {
+      await apiRequest(`/employees/${pinModalTarget.id}/reset-pin/`, {
+        method: "POST",
+        body: { pin: cleanPin },
+        token,
+      });
+      setFeedback({
+        kind: "ok",
+        text: `PIN de ${pinModalTarget.name} redefinido com segurança; sessões anteriores foram encerradas.`,
+      });
+      setPinModalTarget(null);
+      setPinDraft("");
+      setPinConfirmDraft("");
+      await loadAll(token);
+    } catch (err) {
+      setPinModalError(err instanceof Error ? err.message : "Erro ao redefinir PIN.");
+    } finally {
+      setPinSaving(false);
+    }
   }
   async function handleDeleteEmployee(empId: number, empName: string) {
     if (!window.confirm(`Excluir o acesso de ${empName}? Sessões serão revogadas.`)) return;
@@ -535,9 +576,15 @@ export function GestorDashboard() {
             <Button
               variant="a2-ghost"
               style={{ padding: "7px 12px", fontSize: "12px" }}
-              onClick={() => {
-                saveStoredSession(null);
-                setSession(null);
+              onClick={async () => {
+                try {
+                  await apiRequest("/auth/logout/", { method: "POST", token });
+                } catch {
+                  // Mesmo offline, limpa a sessão deste navegador
+                } finally {
+                  saveStoredSession(null);
+                  setSession(null);
+                }
               }}
             >
               Sair
@@ -627,9 +674,38 @@ export function GestorDashboard() {
         ) : null}
 
         {notifications.length ? (
-          <section aria-label="Notificações internas" className="a2-card" style={{ display: "grid", gap: 6 }}>
+          <section aria-label="Notificações internas" className="a2-card" style={{ display: "grid", gap: "8px" }}>
             <strong>Notificações internas ({notifications.filter((n) => !n.read_at).length} não lidas)</strong>
-            {notifications.slice(0, 5).map((n) => <span key={n.id} style={{ fontSize: 13 }}>{n.read_at ? "✓" : "●"} {n.title} — {n.message} {!n.read_at ? <button type="button" onClick={() => void apiRequest(`/notifications/${n.id}/read/`, { method: "POST", token }).then(() => loadAll(token))}>Marcar lida</button> : null}</span>)}
+            {notifications.slice(0, 5).map((n) => (
+              <div
+                key={n.id}
+                style={{
+                  fontSize: "13px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "10px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <span>
+                  {n.read_at ? "✓" : "●"} {n.title} — {n.message}
+                </span>
+                {!n.read_at ? (
+                  <Button
+                    variant="a2-ghost"
+                    style={{ padding: "6px 12px", fontSize: "12px", minHeight: "36px" }}
+                    onClick={() =>
+                      void apiRequest(`/notifications/${n.id}/read/`, { method: "POST", token }).then(() =>
+                        loadAll(token)
+                      )
+                    }
+                  >
+                    Marcar lida
+                  </Button>
+                ) : null}
+              </div>
+            ))}
           </section>
         ) : null}
         {loading ? (
@@ -637,8 +713,8 @@ export function GestorDashboard() {
             kind="loading"
             theme="dark"
             eyebrow="Carregando"
-            title="Sincronizando dados do backend Django..."
-            description="Buscando leads, viagens, alertas, frota, tarifas e trilha de auditoria."
+            title="Sincronizando dados do painel..."
+            description="Buscando cotações, viagens, alertas, frota, tarifas e trilha de auditoria."
           />
         ) : null}
 
@@ -648,11 +724,10 @@ export function GestorDashboard() {
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
               <div>
                 <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>
-                  Funil de Leads (Site → Google Ads)
+                  Fila Comercial e CRM
                 </h2>
                 <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--abba-on-dark-72)" }}>
-                  Ao mover um lead para <strong>Qualificado</strong>, o backend grava o evento{" "}
-                  <code>lead_qualified</code> com <code>gclid</code> e telefone hash SHA-256.
+                  Ao mover para <strong>Qualificado</strong>, o sistema prepara o registro para exportação de conversões offline (Google Ads), mantendo o telefone protegido.
                 </p>
               </div>
               <Button
@@ -695,7 +770,7 @@ export function GestorDashboard() {
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                       <span className="abba-badge abba-badge--pending-dark">{lead.service}</span>
                       {lead.qualified_at ? (
-                        <span className="abba-badge abba-badge--yellow">lead_qualified ✓</span>
+                        <span className="abba-badge abba-badge--yellow">Qualificado ✓</span>
                       ) : null}
                     </div>
                   </div>
@@ -707,8 +782,9 @@ export function GestorDashboard() {
                   </div>
 
                   <div style={{ fontSize: "11px", fontFamily: "var(--font-mono)", color: "var(--abba-on-dark-68)" }}>
-                    Página: {lead.source_page} · UTM: {lead.utm_source || "-"} /{" "}
-                    {lead.utm_campaign || "-"} · gclid protegido: {lead.gclid || "-"}
+                    Página: {lead.source_page} · Origem: {lead.utm_source || "-"} /{" "}
+                    {lead.utm_campaign || "-"}
+                    {lead.gclid ? ` · ID anúncio: ${lead.gclid}` : ""}
                   </div>
 
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
@@ -742,10 +818,10 @@ export function GestorDashboard() {
                     />
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
-                    <input className="abba-input" inputMode="decimal" aria-label={`Valor estimado do lead ${lead.id}`} placeholder="Valor estimado R$" value={leadValues[lead.id]?.estimated ?? lead.estimated_value ?? ""} onChange={(e) => setLeadValues((prev) => ({ ...prev, [lead.id]: { estimated: e.target.value, closed: prev[lead.id]?.closed ?? lead.closed_value ?? "" } }))} />
-                    <input className="abba-input" inputMode="decimal" aria-label={`Valor fechado do lead ${lead.id}`} placeholder="Valor fechado R$" value={leadValues[lead.id]?.closed ?? lead.closed_value ?? ""} onChange={(e) => setLeadValues((prev) => ({ ...prev, [lead.id]: { estimated: prev[lead.id]?.estimated ?? lead.estimated_value ?? "", closed: e.target.value } }))} />
-                    <button type="button" onClick={() => void handleLeadValues(lead)}>Salvar valores</button>
-                    <select aria-label={`Responsável do lead ${lead.id}`} value={lead.assigned_to ?? ""} onChange={(e) => void apiRequest(`/leads/${lead.id}/`, { method: "PATCH", token, body: { assigned_to: e.target.value ? Number(e.target.value) : null } }).then(() => loadAll(token))}><option value="">Responsável: não atribuído</option>{employees.filter((e) => e.approval_status === "APROVADO").map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+                    <input className="abba-input" style={{ maxWidth: "170px" }} inputMode="decimal" aria-label={`Valor estimado do lead ${lead.id}`} placeholder="Valor estimado R$" value={leadValues[lead.id]?.estimated ?? lead.estimated_value ?? ""} onChange={(e) => setLeadValues((prev) => ({ ...prev, [lead.id]: { estimated: e.target.value, closed: prev[lead.id]?.closed ?? lead.closed_value ?? "" } }))} />
+                    <input className="abba-input" style={{ maxWidth: "170px" }} inputMode="decimal" aria-label={`Valor fechado do lead ${lead.id}`} placeholder="Valor fechado R$" value={leadValues[lead.id]?.closed ?? lead.closed_value ?? ""} onChange={(e) => setLeadValues((prev) => ({ ...prev, [lead.id]: { estimated: prev[lead.id]?.estimated ?? lead.estimated_value ?? "", closed: e.target.value } }))} />
+                    <Button variant="a2-ghost" style={{ padding: "8px 14px", fontSize: "13px" }} onClick={() => void handleLeadValues(lead)}>Salvar valores</Button>
+                    <select className="abba-input" style={{ width: "auto", minWidth: "200px" }} aria-label={`Responsável do lead ${lead.id}`} value={lead.assigned_to ?? ""} onChange={(e) => void apiRequest(`/leads/${lead.id}/`, { method: "PATCH", token, body: { assigned_to: e.target.value ? Number(e.target.value) : null } }).then(() => loadAll(token))}><option value="">Responsável: não atribuído</option>{employees.filter((e) => e.approval_status === "APROVADO").map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
                   </div>
                 </article>
               ))
@@ -1035,7 +1111,7 @@ export function GestorDashboard() {
                 <input className="abba-input" type="number" min="2" max="9" required aria-label="Número de eixos" placeholder="Eixos" value={newAxles} onChange={(e) => setNewAxles(e.target.value)} />
               </div>
               <input className="abba-input" type="number" aria-label="Capacidade em kg (opcional)" placeholder="Capacidade (kg) — opcional" value={newCapKg} onChange={(e) => setNewCapKg(e.target.value)} />
-              <input className="abba-input" aria-label="ID do rastreador, preencher se houver" placeholder="ID Rastreador [PREENCHER se houver]" value={newTrackerId} onChange={(e) => setNewTrackerId(e.target.value)} />
+              <input className="abba-input" aria-label="Código do rastreador (opcional)" placeholder="Código do rastreador (opcional)" value={newTrackerId} onChange={(e) => setNewTrackerId(e.target.value)} />
               <Button type="submit" variant="a2-primary" fullWidth>Cadastrar veículo</Button>
               <div style={{ fontSize: "12px", color: "var(--abba-on-dark-75)", display: "grid", gap: "4px" }}>
                 {vehicles.length === 0 ? "Nenhum veículo cadastrado." : vehicles.map((v) => (
@@ -1096,8 +1172,8 @@ export function GestorDashboard() {
                   <input className="abba-input" type="number" min="7" value={settings.gps_retention_days} onChange={(e) => setSettings({ ...settings, gps_retention_days: Number(e.target.value) })} />
                 </label>
                 <label className="abba-field">
-                  <span className="a2-metric-label">API Rastreador [PREENCHER]</span>
-                  <input className="abba-input" aria-label="Provedor de rastreador, preencher se houver" placeholder="Provedor / integração futura" value={settings.tracker_api_provider} onChange={(e) => setSettings({ ...settings, tracker_api_provider: e.target.value })} />
+                  <span className="a2-metric-label">Integração com rastreador (opcional)</span>
+                  <input className="abba-input" aria-label="Provedor de rastreador (opcional)" placeholder="Não configurada (opcional)" value={settings.tracker_api_provider} onChange={(e) => setSettings({ ...settings, tracker_api_provider: e.target.value })} />
                 </label>
                 <Button type="submit" variant="a2-primary" fullWidth>Salvar limites</Button>
               </form>
@@ -1255,6 +1331,115 @@ export function GestorDashboard() {
           </section>
         ) : null}
       </main>
+
+      {pinModalTarget ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="gestor-pin-modal-title"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 120,
+            background: "rgba(3, 19, 38, 0.82)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+          }}
+        >
+          <form
+            onSubmit={handleConfirmResetPin}
+            className="a2-card"
+            style={{
+              width: "100%",
+              maxWidth: "420px",
+              background: "var(--abba-navy-deep)",
+              border: "1px solid var(--abba-cyan-bright)",
+              display: "grid",
+              gap: "14px",
+            }}
+          >
+            <div>
+              <span className="a2-metric-label" style={{ color: "var(--abba-yellow)" }}>
+                Segurança de acesso
+              </span>
+              <h3 id="gestor-pin-modal-title" style={{ margin: "4px 0 0", fontSize: "19px", fontWeight: 800 }}>
+                Redefinir PIN de {pinModalTarget.name}
+              </h3>
+              <p style={{ margin: "6px 0 0", fontSize: "12px", color: "var(--abba-on-dark-78)" }}>
+                O novo PIN fica oculto na tela e encerra todas as sessões anteriores deste colaborador.
+              </p>
+            </div>
+
+            <div className="abba-field">
+              <label htmlFor="gestor-new-pin" className="a2-metric-label">
+                Novo PIN (4 a 8 números)
+              </label>
+              <input
+                id="gestor-new-pin"
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4,8}"
+                maxLength={8}
+                required
+                autoComplete="new-password"
+                className="abba-input"
+                value={pinDraft}
+                onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, ""))}
+                placeholder="••••"
+              />
+            </div>
+
+            <div className="abba-field">
+              <label htmlFor="gestor-confirm-pin" className="a2-metric-label">
+                Confirme o novo PIN
+              </label>
+              <input
+                id="gestor-confirm-pin"
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4,8}"
+                maxLength={8}
+                required
+                autoComplete="new-password"
+                className="abba-input"
+                value={pinConfirmDraft}
+                onChange={(e) => setPinConfirmDraft(e.target.value.replace(/\D/g, ""))}
+                placeholder="••••"
+              />
+            </div>
+
+            {pinModalError ? (
+              <div className="abba-alert-error" role="alert">
+                <span>!</span>
+                <span>{pinModalError}</span>
+              </div>
+            ) : null}
+
+            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <Button
+                variant="a2-ghost"
+                style={{ padding: "8px 14px", fontSize: "13px" }}
+                onClick={() => {
+                  setPinModalTarget(null);
+                  setPinModalError(null);
+                }}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                variant="a2-primary"
+                loading={pinSaving}
+                style={{ padding: "8px 16px", fontSize: "13px" }}
+              >
+                Salvar novo PIN
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { getConsentPreferences, trackEvent } from "@/lib/attribution";
 import { SITE_CONFIG } from "@/lib/site-data";
 
@@ -15,16 +15,38 @@ function subscribeConsent(cb: () => void) {
   };
 }
 
-/** Barra fixa mobile: ligar, WhatsApp e cotação. Oculta no app e enquanto o banner LGPD aguarda decisão. */
+/** Barra fixa mobile: ligar, WhatsApp e cotação. Oculta no app, no portal, enquanto o banner LGPD aguarda decisão ou quando #cotacao está visível. */
 export function StickyConversionBar() {
   const pathname = usePathname() || "/";
+  const [quoteVisibility, setQuoteVisibility] = useState<{ path: string; inView: boolean }>({
+    path: pathname,
+    inView: false,
+  });
   const consent = useSyncExternalStore(
     subscribeConsent,
     () => (getConsentPreferences() ? "decided" : "undecided"),
     () => "ssr"
   );
-  if (pathname.startsWith("/app") || pathname.startsWith("/vitrine")) return null;
-  if (consent !== "decided") return null;
+
+  useEffect(() => {
+    const target = document.getElementById("cotacao");
+    if (!target || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setQuoteVisibility({ path: pathname, inView: Boolean(entries[0]?.isIntersecting) });
+      },
+      { threshold: 0.12 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [pathname]);
+
+  const quoteInView = quoteVisibility.path === pathname && quoteVisibility.inView;
+
+  if (pathname.startsWith("/app") || pathname.startsWith("/vitrine") || pathname.startsWith("/rastreio")) return null;
+  if (consent !== "decided" || quoteInView) return null;
 
   const wa = SITE_CONFIG.getWhatsappPrimaryDigits();
   const tel = `tel:+55${SITE_CONFIG.officePhone.replace(/\D/g, "")}`;
