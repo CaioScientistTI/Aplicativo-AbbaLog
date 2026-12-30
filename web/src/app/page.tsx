@@ -23,12 +23,18 @@ export const metadata = buildPageMetadata({
 });
 
 export default function HomePage() {
-  // Hero Industrial Editorial: frota rodoviária real (placas borradas no asset).
-  const heroFleet =
-    REAL_FLEET_GALLERY.find((item) => item.src.includes("frota-vw")) ??
-    REAL_FLEET_GALLERY[0];
+  // Hero Industrial Editorial: foto real da empilhadeira e carreta sider
+  // da Abba Log no TIC Campinas/SP (sem placa legível no asset).
+  const heroFleet = {
+    src: "/frota/empilhadeira-abba-hero.svg",
+    alt: "Empilhadeira e carreta sider reais da Abba Log Transportes no TIC Campinas/SP",
+    label: "Movimentação · Empilhadeira própria",
+    width: 1600,
+    height: 900,
+  } as const;
+  // Mosaico mantém os mesmos 4 tiles de antes (exclui a frota VW do hero anterior).
   const galleryFleet = REAL_FLEET_GALLERY.filter(
-    (item) => item.src !== heroFleet.src
+    (item) => !item.src.includes("frota-vw")
   );
 
   return (
