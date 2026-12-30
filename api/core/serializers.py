@@ -179,7 +179,7 @@ class LeadGestorSerializer(serializers.ModelSerializer):
             "whatsapp_masked", "whatsapp_revealed", "summary_text", "source_page",
             "gclid", "has_gclid", "utm_source", "utm_medium", "utm_campaign", "utm_term",
             "utm_content", "stage", "loss_reason", "notes", "qualified_at",
-            "offline_conversion_payload", "created_at", "updated_at",
+            "offline_conversion_payload", "estimated_value", "closed_value", "assigned_to", "created_at", "updated_at",
         ]
         # whatsapp/summary saem mascarados/redigidos: read-only para um PATCH
         # nunca sobrescrever o número real com o valor mascarado da tela.
@@ -190,6 +190,16 @@ class LeadGestorSerializer(serializers.ModelSerializer):
             "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
         ]
 
+    def validate_estimated_value(self, value):
+        if value is not None and value < 0: raise serializers.ValidationError("Valor estimado não pode ser negativo.")
+        return value
+    def validate_closed_value(self, value):
+        if value is not None and value < 0: raise serializers.ValidationError("Valor fechado não pode ser negativo.")
+        return value
+    def validate_assigned_to(self, value):
+        if value is not None and value.approval_status != Employee.ApprovalStatus.APROVADO:
+            raise serializers.ValidationError("Responsável precisa ser funcionário aprovado.")
+        return value
     def validate_notes(self, value: str) -> str:
         # Nota livre não vira depósito de PII: redige antes de salvar.
         known = self.instance.whatsapp if self.instance else None
@@ -519,6 +529,7 @@ class TripSerializer(serializers.ModelSerializer):
     photos = TripPhotoSerializer(many=True, read_only=True)
     photos_count = serializers.IntegerField(source="photos.count", read_only=True)
     alerts_count = serializers.IntegerField(source="alerts.count", read_only=True)
+    margin_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 
     class Meta:
         model = Trip
@@ -560,6 +571,10 @@ class TripSerializer(serializers.ModelSerializer):
             "applied_region_factor",
             "rates_locked_at",
             "calculated_cost",
+            "revenue_amount",
+            "margin_amount",
+            "lead",
+            "tracking_code",
             "occurrences",
             "gps_points",
             "photos",
@@ -581,9 +596,18 @@ class TripSerializer(serializers.ModelSerializer):
             "applied_region_factor",
             "rates_locked_at",
             "calculated_cost",
+            "tracking_code", "revenue_amount", "lead",
             "created_at",
         ]
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request") if self.context else None
+        user = getattr(request, "user", None)
+        if not (isinstance(user, Employee) and user.role == Employee.Role.GESTOR):
+            for f in ("revenue_amount", "margin_amount", "lead"):
+                data.pop(f, None)
+        return data
     def get_vehicle_axles(self, obj: Trip) -> int | None:
         if obj.applied_vehicle_axles is not None:
             return obj.applied_vehicle_axles

@@ -76,7 +76,7 @@ def trips_collection(request):
             offset = 0
 
         total = qs.count()
-        resp = Response(TripSerializer(qs[offset : offset + limit], many=True).data)
+        resp = Response(TripSerializer(qs[offset : offset + limit], many=True, context={"request": request}).data)
         resp["X-Total-Count"] = str(total)
         return resp
 
@@ -95,7 +95,7 @@ def trips_collection(request):
             if existing:
                 if existing.employee_id != locked_employee.id and locked_employee.role != Employee.Role.GESTOR:
                     raise PermissionDenied("Identificador de sincronização pertence a outro funcionário.")
-                return Response(TripSerializer(existing).data, status=status.HTTP_200_OK)
+                return Response(TripSerializer(existing, context={"request": request}).data, status=status.HTTP_200_OK)
 
         # Impede duas viagens ativas concorrentes para o mesmo funcionario
         if Trip.objects.filter(employee=locked_employee, status=Trip.Status.EM_ANDAMENTO).exists():
@@ -202,7 +202,7 @@ def trips_collection(request):
             },
         )
 
-    return Response(TripSerializer(trip).data, status=status.HTTP_201_CREATED)
+    return Response(TripSerializer(trip, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 @api_view(["POST"])
@@ -334,7 +334,7 @@ def trip_stop(request, pk: int):
 
         if trip.status == Trip.Status.CONCLUIDA:
             if stop_sync_id and trip.stop_sync_id == stop_sync_id:
-                return Response(TripSerializer(trip).data, status=status.HTTP_200_OK)
+                return Response(TripSerializer(trip, context={"request": request}).data, status=status.HTTP_200_OK)
             return Response(
                 {"detail": "Esta viagem já foi encerrada anteriormente."},
                 status=status.HTTP_409_CONFLICT,
@@ -420,7 +420,7 @@ def trip_stop(request, pk: int):
             },
         )
 
-    return Response(TripSerializer(trip).data, status=status.HTTP_200_OK)
+    return Response(TripSerializer(trip, context={"request": request}).data, status=status.HTTP_200_OK)
 
 
 @api_view(["POST"])
@@ -475,4 +475,4 @@ def trip_adjust_distance(request, pk: int):
             },
         )
 
-    return Response(TripSerializer(trip).data, status=status.HTTP_200_OK)
+    return Response(TripSerializer(trip, context={"request": request}).data, status=status.HTTP_200_OK)

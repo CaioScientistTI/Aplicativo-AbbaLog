@@ -11,6 +11,8 @@ from django.contrib import admin
 from .models import (
     Alert,
     AuditLog,
+    DeliveryProof,
+    InternalNotification,
     Employee,
     Lead,
     OperationalSettings,
@@ -177,6 +179,26 @@ class AlertAdmin(ReadOnlyMaskedAdmin):
     def details_sanitized(self, obj):
         return sanitize_audit_changes(obj.details or {})
 
+
+@admin.register(DeliveryProof)
+class DeliveryProofAdmin(ReadOnlyMaskedAdmin):
+    list_display = ("id", "trip", "receiver_masked", "delivered_at")
+    readonly_fields = ("id", "trip", "receiver_masked", "notes_redacted", "delivered_at", "created_by", "created_at")
+    @admin.display(description="Recebedor")
+    def receiver_masked(self, obj):
+        return mask_person_name(obj.receiver_name)
+    @admin.display(description="Notas (redigidas)")
+    def notes_redacted(self, obj):
+        return redact_pii(obj.notes, None, obj.receiver_name)
+
+@admin.register(InternalNotification)
+class InternalNotificationAdmin(ReadOnlyMaskedAdmin):
+    list_display = ("id", "kind", "title", "created_at", "read_at")
+    list_filter = ("kind",)
+    readonly_fields = ("id", "kind", "title", "message_redacted", "entity_type", "entity_id", "created_at", "read_at")
+    @admin.display(description="Mensagem (redigida)")
+    def message_redacted(self, obj):
+        return redact_pii(obj.message)
 
 for model in [Vehicle, TariffRate, OperationRegion, OperationalSettings]:
     admin.site.register(model)

@@ -117,6 +117,10 @@ export interface TripDto {
   applied_region_factor: string;
   rates_locked_at: string | null;
   calculated_cost: string | null;
+  revenue_amount?: string | null;
+  margin_amount?: string | null;
+  lead?: number | null;
+  tracking_code?: string;
   occurrences: string;
   gps_points: TripGpsPointDto[];
   photos?: TripPhotoDto[];
@@ -158,6 +162,9 @@ export interface LeadDto {
     | "perdido";
   loss_reason: string;
   notes: string;
+  estimated_value?: string | null;
+  closed_value?: string | null;
+  assigned_to?: number | null;
   qualified_at: string | null;
   offline_conversion_payload: Record<string, unknown> | null;
   created_at: string;
@@ -212,6 +219,12 @@ export interface KpisDto {
   trips_total: number;
   alerts_open: number;
   employees_pending: number;
+  pipeline_estimated?: string;
+  closed_value_total?: string;
+  revenue_total?: string;
+  expenses_total?: string;
+  calculated_cost_total?: string;
+  margin_formula?: string;
   data_lineage?: DataLineageDto;
 }
 
@@ -406,3 +419,6 @@ export async function apiDownloadFile(path: string, filename: string, token: str
   a.remove();
   URL.revokeObjectURL(objUrl);
 }
+
+export interface NotificationDto { id:number; kind:string; title:string; message:string; entity_type:string; entity_id:string; read_at:string|null; created_at:string; }
+export interface PortalTrackingDto { status:string; status_label:string; customer:string; destination:string; service:string; vehicle_plate_masked:string; started_at:string; ended_at:string|null; distance_km:string; events:{kind:string;city:string;occurred_at:string}[]; delivery:{receiver:string;delivered_at:string}|null; eta:string|null; eta_note:string; }
