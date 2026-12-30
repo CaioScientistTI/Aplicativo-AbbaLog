@@ -2,17 +2,11 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: abba-log
-  title: Abba Log Transportes — site, app, gestor e API
-  description: Editorial Estrada Viva, Cabine do motorista, Torre de Controle e BI com linhagem. Sem dado inventado; Ads pausado.
+  description: Site, PWA operacional e BI da Abba Log (Next.js + Django + PostgreSQL)
   links:
     - url: https://aplicativo-abbalog.vercel.app
-      title: Produção
-    - url: https://aplicativo-abbalog.vercel.app/app/gestor
-      title: Gestor Torre de Controle
-    - url: https://aplicativo-abbalog.vercel.app/api/v1/health/
-      title: Health da API
+      title: Produção/repo
 spec:
   type: service
   lifecycle: production
   owner: caio-farias
-  system: abba-log
