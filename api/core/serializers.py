@@ -20,7 +20,7 @@ from .models import (
     Vehicle,
 )
 
-from .services.privacy import mask_phone, redact_phone_numbers
+from .services.privacy import mask_phone, redact_phone_numbers, sanitize_audit_changes
 
 PUBLIC_EMPLOYEE_ROLES = [
     (Employee.Role.MOTORISTA, Employee.Role.MOTORISTA.label),
@@ -180,7 +180,21 @@ class LeadGestorSerializer(serializers.ModelSerializer):
             "utm_content", "stage", "loss_reason", "notes", "qualified_at",
             "offline_conversion_payload", "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at", "qualified_at", "offline_conversion_payload"]
+        # whatsapp/summary saem mascarados/redigidos: read-only para um PATCH
+        # nunca sobrescrever o número real com o valor mascarado da tela.
+        read_only_fields = [
+            "id", "created_at", "updated_at", "qualified_at",
+            "offline_conversion_payload", "whatsapp", "summary_text",
+        ]
+
+    def validate_notes(self, value: str) -> str:
+        # Nota livre não vira depósito de telefone: redige antes de salvar.
+        known = self.instance.whatsapp if self.instance else None
+        return redact_phone_numbers(value, known)
+
+    def validate_loss_reason(self, value: str) -> str:
+        known = self.instance.whatsapp if self.instance else None
+        return redact_phone_numbers(value, known)
 
     def get_whatsapp_masked(self, obj) -> str:
         return mask_phone(obj.whatsapp)
@@ -191,8 +205,9 @@ class LeadGestorSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data["whatsapp"] = mask_phone(instance.whatsapp)
-        data["summary_text"] = redact_phone_numbers(instance.summary_text, instance.whatsapp)
-        data["notes"] = redact_phone_numbers(instance.notes, instance.whatsapp)
+        for field in ("summary_text", "notes", "contact_name", "origin", "destination", "cargo_type", "loss_reason", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"):
+            if isinstance(data.get(field), str):
+                data[field] = redact_phone_numbers(data[field], instance.whatsapp)
         if data.get("offline_conversion_payload"):
             # Hash do telefone é para importação Ads no servidor, não para a tela.
             payload = dict(data["offline_conversion_payload"])
@@ -568,6 +583,11 @@ class TripSerializer(serializers.ModelSerializer):
 
 class AuditLogSerializer(serializers.ModelSerializer):
     actor_name = serializers.CharField(source="actor.name", read_only=True)
+    changes = serializers.SerializerMethodField()
+
+    def get_changes(self, obj):
+        # Logs históricos também saem sanitizados (hash/telefone fora da tela).
+        return sanitize_audit_changes(obj.changes or {})
 
     class Meta:
         model = AuditLog

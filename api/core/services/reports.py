@@ -13,6 +13,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from core.models import Lead, Trip
+from core.services.privacy import sanitize_spreadsheet_row
 
 
 def build_offline_conversion_payload(lead: Lead) -> dict:
@@ -62,8 +63,12 @@ def generate_cost_report_csv(trips: Iterable[Trip]) -> str:
             "Custo/km (R$)",
             "Fator Região",
             "Custo Calculado (R$)",
+            "Fonte",
+            "Linhagem",
+            "Gerado Em",
         ]
     )
+    generated_at = timezone.now().isoformat()
     for t in trips:
         axles_display = (
             t.applied_vehicle_axles
@@ -72,7 +77,7 @@ def generate_cost_report_csv(trips: Iterable[Trip]) -> str:
         )
         region_display = t.applied_region_name or (t.region.name if t.region else "-")
         writer.writerow(
-            [
+            sanitize_spreadsheet_row([
                 t.id,
                 timezone.localtime(t.started_at).strftime("%Y-%m-%d %H:%M"),
                 t.status,
@@ -90,7 +95,10 @@ def generate_cost_report_csv(trips: Iterable[Trip]) -> str:
                 f"{t.applied_cost_per_km:.2f}" if t.applied_cost_per_km is not None else "N/A",
                 f"{t.applied_region_factor:.3f}",
                 f"{t.calculated_cost:.2f}" if t.calculated_cost is not None else "N/A",
-            ]
+                "Trip (jornada do app, tarifa/fator congelados)",
+                "lead → jornada/viagem → despesa → custo → BI",
+                generated_at,
+            ])
         )
     return buffer.getvalue()
 
@@ -110,6 +118,12 @@ def generate_cost_report_pdf(trips: list[Trip]) -> bytes:
         Paragraph("<b>ABBA LOG TRANSPORTES — Relatório Auditável de Custos</b>", styles["Title"]),
         Paragraph(
             f"Gerado em {timezone.localtime(timezone.now()).strftime('%d/%m/%Y %H:%M')} · Fórmula: distância × custo/km histórico × fator regional histórico",
+            styles["Normal"],
+        ),
+        Paragraph(
+            "Fonte: Trip (jornadas do app /app, GPS consentido) · "
+            "Linhagem: lead > jornada/viagem > despesa > custo calculado > BI · "
+            "Sem telefone/PIN/GPS bruto.",
             styles["Normal"],
         ),
         Spacer(1, 12),

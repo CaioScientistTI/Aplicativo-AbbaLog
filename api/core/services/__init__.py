@@ -9,7 +9,13 @@ from .auth_security import (
     register_failed_attempt,
     reset_attempts,
 )
-from .privacy import mask_phone, redact_phone_numbers
+from .privacy import (
+    mask_phone,
+    redact_phone_numbers,
+    sanitize_audit_changes,
+    sanitize_spreadsheet_cell,
+    sanitize_spreadsheet_row,
+)
 from .photos import read_trip_photo_bytes, save_trip_photo, validate_and_decode_photo
 from .reports import (
     build_offline_conversion_payload,
@@ -41,6 +47,9 @@ __all__ = [
     "haversine_km",
     "mask_phone",
     "redact_phone_numbers",
+    "sanitize_audit_changes",
+    "sanitize_spreadsheet_cell",
+    "sanitize_spreadsheet_row",
     "read_trip_photo_bytes",
     "recalculate_trip_metrics",
     "record_audit",

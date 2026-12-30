@@ -204,6 +204,15 @@ export interface CostReportDto {
   data_lineage?: DataLineageDto;
 }
 
+export interface KpisDto {
+  leads_total: number;
+  leads_qualified: number;
+  trips_total: number;
+  alerts_open: number;
+  employees_pending: number;
+  data_lineage?: DataLineageDto;
+}
+
 export interface LeadRevealDto {
   id: number;
   whatsapp: string;

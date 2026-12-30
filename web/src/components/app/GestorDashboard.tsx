@@ -14,6 +14,7 @@ import {
   type AuditLogDto,
   type CostReportDto,
   type EmployeeDto,
+  type KpisDto,
   type LeadDto,
   type LeadRevealDto,
   type OperationalSettingsDto,
@@ -58,6 +59,7 @@ export function GestorDashboard() {
   const [settings, setSettings] = useState<OperationalSettingsDto | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogDto[]>([]);
   const [report, setReport] = useState<CostReportDto | null>(null);
+  const [kpis, setKpis] = useState<KpisDto | null>(null);
 
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
   const [revealedPhones, setRevealedPhones] = useState<Record<number, string>>({});
@@ -102,6 +104,7 @@ export function GestorDashboard() {
         cfgData,
         auditData,
         repData,
+        kpiData,
       ] = await Promise.all([
         apiRequest<LeadDto[]>("/leads/", { token }),
         apiRequest<TripDto[]>("/trips/", { token }),
@@ -113,6 +116,7 @@ export function GestorDashboard() {
         apiRequest<OperationalSettingsDto>("/settings/", { token }),
         apiRequest<AuditLogDto[]>("/audit/", { token }),
         apiRequest<CostReportDto>("/reports/costs/", { token }),
+        apiRequest<KpisDto>("/reports/kpis/", { token }).catch(() => null),
       ]);
       setLeads(leadsData);
       setTrips(tripsData);
@@ -124,6 +128,7 @@ export function GestorDashboard() {
       setSettings(cfgData);
       setAuditLogs(auditData);
       setReport(repData);
+      setKpis(kpiData);
       setLoadedAt(new Date().toISOString());
       setRevealedPhones({});
       if (tripsData.length > 0) {
@@ -225,7 +230,7 @@ export function GestorDashboard() {
     try {
       const data = await apiRequest<LeadRevealDto>(`/leads/${lead.id}/reveal-contact/`, {
         method: "POST",
-        body: { purpose: "contato comercial" },
+        body: { purpose: "contato_comercial" },
         token,
       });
       setRevealedPhones((prev) => ({ ...prev, [lead.id]: data.whatsapp }));
@@ -507,17 +512,17 @@ export function GestorDashboard() {
         <section className="rota-pro-hero"><div><span className="rota-kicker">Rota Viva Pro</span><h1>Operação, custo e cliente em uma só vista.</h1><p>Leads, viagens, alertas e BI com telefone oculto na tela e próximo passo claro.</p></div><div className="rota-pro-actions"><button type="button" onClick={() => setTab("viagens")}>Ver mapa</button><button type="button" onClick={() => setTab("alertas")}>Alertas ({openAlertsCount})</button><button type="button" onClick={() => setTab("relatorios")}>BI e exportação</button></div></section>
         {/* KPIs rápidos — cada número declara fonte, período e frescor */}
         <p role="status" style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.72)" }}>
-          Fonte: API Abba Log (leads, viagens, alertas e equipe) · Período: registros carregados nesta tela
+          Fonte: API Abba Log (leads, viagens, alertas e equipe) · Período: totais reais do banco (KPIs) · listas paginadas nesta tela
           {loadedAt ? ` · Atualizado às ${new Date(loadedAt).toLocaleTimeString("pt-BR")}` : ""}
           {" "}· Telefone de lead mascarado no servidor; revelar registra auditoria.
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }}>
           {([
-            ["Leads no funil", leads.length, "Fonte: cotações do site · todos os estágios carregados", undefined],
-            ["Leads qualificados", leads.filter((l) => l.qualified_at).length, "Fonte: leads com qualified_at · conversão offline", "var(--abba-yellow)"],
-            ["Viagens registradas", trips.length, "Fonte: jornadas do app · GPS só com consentimento", undefined],
-            ["Alertas abertos", openAlertsCount, "Fonte: alertas sem ciência do gestor", openAlertsCount > 0 ? "#ffb3ab" : "#8ef0c0"],
-            ["Aprovações pendentes", pendingEmployeesCount, "Fonte: cadastros aguardando aprovação (nunca Gestor automático)", undefined],
+            ["Leads no funil", kpis?.leads_total ?? leads.length, "Fonte: total real no banco · cotações do site", undefined],
+            ["Leads qualificados", kpis?.leads_qualified ?? leads.filter((l) => l.qualified_at).length, "Fonte: total real com qualified_at · conversão offline", "var(--abba-yellow)"],
+            ["Viagens registradas", kpis?.trips_total ?? trips.length, "Fonte: total real no banco · jornadas do app, GPS consentido", undefined],
+            ["Alertas abertos", kpis?.alerts_open ?? openAlertsCount, "Fonte: alertas sem ciência do gestor", openAlertsCount > 0 ? "#ffb3ab" : "#8ef0c0"],
+            ["Aprovações pendentes", kpis?.employees_pending ?? pendingEmployeesCount, "Fonte: cadastros aguardando aprovação (nunca Gestor automático)", undefined],
           ] as const).map(([label, value, lineage, color]) => (
             <div key={label} className="a2-card">
               <div className="a2-metric-label">{label}</div>

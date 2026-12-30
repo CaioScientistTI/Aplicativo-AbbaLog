@@ -5,7 +5,11 @@
 - PIN com hash, sessões revogáveis, cadastro público nunca cria Gestor.
 - GPS só durante jornada com consentimento explícito; fotos privadas
   com entrega autenticada.
-- CI: varredura de segredos, SBOM CycloneDX e SCA (pip-audit/npm audit).
+- CI ativo hoje: testes/lint/typecheck/build + Dependabot semanal.
+  Varredura de segredos, SBOM CycloneDX, SCA (pip-audit/npm audit) e CodeQL
+  estão **preparados mas inativos** (`docs/ci-security-job.snippet.yml`,
+  `docs/ci-templates/supply-chain.yml`): ativação pendente da permissão
+  `workflows` do app GitHub. Não afirmar que rodam até o job aparecer no CI.
 - Achou vulnerabilidade? Reporte de forma privada ao mantenedor (GitHub
   Security Advisories/contato do perfil); nunca em issue pública com dado sensível.
 - Segredos só em variáveis de ambiente/cofre; código com IA passa por revisão

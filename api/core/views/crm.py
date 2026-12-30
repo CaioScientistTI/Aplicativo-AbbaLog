@@ -21,7 +21,19 @@ from core.services import (
     consume_public_lead_rate_limit,
     mask_phone,
     record_audit,
+    sanitize_spreadsheet_row,
 )
+
+# Purpose do reveal é código fechado, nunca texto livre: texto livre
+# gravado na auditoria viraria depósito de PII (telefone, nome, CPF).
+REVEAL_PURPOSES = {
+    "contato comercial": "contato_comercial",
+    "contato_comercial": "contato_comercial",
+    "orcamento": "orcamento",
+    "orçamento": "orcamento",
+    "suporte": "suporte",
+    "operacional": "operacional",
+}
 
 
 def _paginate_slice(request, qs, default_limit: int = 100, max_limit: int = 200):
@@ -163,12 +175,16 @@ def leads_offline_conversions_csv(request):
             "UTM Source",
             "UTM Campaign",
             "Hashed Phone SHA256",
+            "Fonte",
+            "Linhagem",
+            "Gerado Em",
         ]
     )
+    generated_at = timezone.now().isoformat()
     for item in qualified:
         payload = item.offline_conversion_payload or {}
         writer.writerow(
-            [
+            sanitize_spreadsheet_row([
                 item.gclid,
                 "lead_qualified",
                 item.qualified_at.isoformat() if item.qualified_at else "",
@@ -176,7 +192,10 @@ def leads_offline_conversions_csv(request):
                 item.utm_source,
                 item.utm_campaign,
                 payload.get("hashed_phone_sha256", ""),
-            ]
+                "Lead qualificado no Gestor (cotação do site)",
+                "lead → qualificação → conversão offline Google Ads",
+                generated_at,
+            ])
         )
     resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = 'attachment; filename="abbalog-lead-qualified-offline.csv"'
@@ -193,7 +212,8 @@ def lead_reveal_contact(request, pk: int):
     LEAD_CONTACT_REVEALED sem o telefone no log — só o final mascarado.
     """
     lead = get_object_or_404(Lead, pk=pk)
-    purpose = str(request.data.get("purpose") or "contato comercial").strip()[:120]
+    raw_purpose = str(request.data.get("purpose") or "").strip().lower()
+    purpose = REVEAL_PURPOSES.get(raw_purpose, "contato_comercial")
     with transaction.atomic():
         record_audit(
             request.user,
