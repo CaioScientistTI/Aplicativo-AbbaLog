@@ -7,9 +7,12 @@
 Next.js (site) + Django/DRF (backend) + PostgreSQL + PWA quando operacional; CI (testes/lint/typecheck/build), PR com revisão independente, deploy Vercel, health endpoint, eventos de analytics governados.
 
 ## Segurança shift-down (na plataforma, não no dev)
-- SCA: pip-audit/npm audit + Dependabot semanal (`.github/dependabot.yml`)
-- SAST: CodeQL (Python/JS-TS) em push/PR/semanal
-- SBOM SPDX gerado como artefato em cada execução (`supply-chain.yml`)
+- Ativo hoje: Dependabot semanal (`.github/dependabot.yml`) + CI de
+  testes/lint/typecheck/build.
+- Preparado, **inativo** (permissão `workflows` do app GitHub pendente):
+  SCA pip-audit/npm audit, SAST CodeQL e SBOM em
+  `docs/ci-templates/supply-chain.yml` / `docs/ci-security-job.snippet.yml`.
+  Só declarar ativo quando o job rodar no GitHub Actions.
 - Segredos só em env/cofre; SECURITY.md com reporte privado
 - RBAC mínimo no app: Gestor/equipe, cadastro comum nunca cria Gestor, bloqueio/revogação auditados
 

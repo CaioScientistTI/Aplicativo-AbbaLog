@@ -50,4 +50,5 @@ urlpatterns = [
     path("trips/<int:pk>/events/", views.trip_events, name="trip-events"),
     path("reports/route-intelligence/", views.route_intelligence, name="route-intelligence"),
     path("reports/costs/", views.reports_costs, name="reports-costs"),
+    path("reports/kpis/", views.reports_kpis, name="reports-kpis"),
 ]

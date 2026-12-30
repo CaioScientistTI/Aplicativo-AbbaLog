@@ -10,7 +10,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from core.models import Alert, AuditLog, Trip
+from core.models import Alert, AuditLog, Employee, Lead, Trip
 from core.permissions import IsGestor
 from core.serializers import AlertSerializer, AuditLogSerializer, TripSerializer
 from core.services import generate_cost_report_csv, generate_cost_report_pdf, record_audit
@@ -136,6 +136,29 @@ def reports_costs(request):
                     "trips_total": trips_count,
                 },
                 "lineage": "lead (cotação) → jornada/viagem (GPS consentido) → despesa → custo calculado → BI/exportação",
+            },
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsGestor])
+def reports_kpis(request):
+    """Totais reais do banco para os KPIs da Torre (não o tamanho da página)."""
+    return Response(
+        {
+            "leads_total": Lead.objects.count(),
+            "leads_qualified": Lead.objects.filter(qualified_at__isnull=False).count(),
+            "trips_total": Trip.objects.count(),
+            "alerts_open": Alert.objects.filter(acknowledged_at__isnull=True).count(),
+            "employees_pending": Employee.objects.filter(
+                approval_status=Employee.ApprovalStatus.PENDENTE
+            ).count(),
+            "data_lineage": {
+                "source": "contagens diretas no banco (Lead/Trip/Alert/Employee)",
+                "period": {"basis": "todos os registros", "from": None, "to": None},
+                "freshness": {"generated_at": timezone.now().isoformat()},
+                "lineage": "lead → jornada/viagem → alerta/equipe → KPI Torre de Controle",
             },
         }
     )

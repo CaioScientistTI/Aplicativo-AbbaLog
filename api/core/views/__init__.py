@@ -22,7 +22,7 @@ from .fleet import (
 )
 from .health import health
 from .route_intelligence import route_intelligence, trip_events, trip_expenses
-from .reports import alert_acknowledge, alerts_list, audit_list, reports_costs
+from .reports import alert_acknowledge, alerts_list, audit_list, reports_costs, reports_kpis
 from .trips import (
     trip_add_gps,
     trip_add_photo,
@@ -56,6 +56,7 @@ __all__ = [
     "region_detail",
     "regions_collection",
     "reports_costs",
+    "reports_kpis",
     "route_intelligence",
     "trip_events",
     "trip_expenses",

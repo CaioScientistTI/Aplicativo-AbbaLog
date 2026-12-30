@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from core.models import Trip, TripEvent, TripExpense
 from core.permissions import IsApprovedEmployee, IsGestor
-from core.services import record_audit
+from core.services import record_audit, sanitize_spreadsheet_row
 
 class ExpenseSerializer(serializers.ModelSerializer):
     class Meta:
@@ -80,13 +80,17 @@ def route_intelligence(request):
     for t in trips:
         rows.append([t.id,t.started_at.isoformat(),t.employee.name,t.vehicle.plate if t.vehicle else "",t.customer_name,t.destination_label,str(t.distance_km),str(t.calculated_cost or ""),"VIAGEM","","",""])
         for e in t.expenses.all(): rows.append([t.id,e.occurred_at.isoformat(),t.employee.name,t.vehicle.plate if t.vehicle else "",t.customer_name,e.city,"","","DESPESA",e.category,e.direction,str(e.amount)])
-    header=["viagem_id","data_hora","motorista","caminhao","cliente","cidade_destino","distancia_km","custo_calculado","tipo_registro","categoria","sentido","valor_despesa"]
+    generated_at=timezone.now().isoformat()
+    lineage_cols=["Trip + TripExpense + TripEvent (app /app, GPS consentido)","lead → cotação → jornada/viagem → despesa/pedágio → BI CSV/XLSX",generated_at]
+    rows=[r+lineage_cols for r in rows]
+    header=["viagem_id","data_hora","motorista","caminhao","cliente","cidade_destino","distancia_km","custo_calculado","tipo_registro","categoria","sentido","valor_despesa","fonte","linhagem","gerado_em"]
     if fmt=="csv":
-        out=io.StringIO(); w=csv.writer(out); w.writerow(header); w.writerows(rows)
+        out=io.StringIO(); w=csv.writer(out); w.writerow(header); w.writerows(sanitize_spreadsheet_row(r) for r in rows)
         r=HttpResponse(out.getvalue(),content_type="text/csv; charset=utf-8"); r["Content-Disposition"]='attachment; filename="abbalog-trilha-rota-bi.csv"'; return r
     if fmt=="xlsx":
         from openpyxl import Workbook
-        wb=Workbook(); ws=wb.active; ws.title="Trilha BI"; ws.append(header); [ws.append(r) for r in rows]
+        wb=Workbook(); ws=wb.active; ws.title="Trilha BI"; ws.append(header); [ws.append(sanitize_spreadsheet_row(r)) for r in rows]
+        meta=wb.create_sheet("Linhagem"); meta.append(["campo","valor"]); [meta.append(sanitize_spreadsheet_row([k,v])) for k,v in [("fonte",lineage_cols[0]),("linhagem",lineage_cols[1]),("gerado_em",generated_at),("pii","sem telefone/PIN/GPS bruto")]]
         bio=io.BytesIO(); wb.save(bio)
         r=HttpResponse(bio.getvalue(),content_type="application/vnd.openxmlformats-officedocumentocument.spreadsheetml.sheet"); r["Content-Disposition"]='attachment; filename="abbalog-trilha-rota-bi.xlsx"'; return r
     def clean(x):
