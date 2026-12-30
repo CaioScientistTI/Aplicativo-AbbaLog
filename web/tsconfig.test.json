@@ -14,6 +14,7 @@
     "src/lib/app-api.ts",
     "src/lib/offline-queue.ts",
     "src/lib/map-trail.ts",
+    "src/lib/brazil-hub-map.ts",
     "tests/**/*.ts"
   ]
 }

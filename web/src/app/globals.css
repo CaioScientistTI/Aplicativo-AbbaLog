@@ -58,3 +58,39 @@ a {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Rótulos do mapa do hub (Leaflet tooltip): tipografia limpa da marca,
+   sem caixa mono; fundo navy translúcido legível sobre os tiles claros. */
+.abba-map-tooltip {
+  background: var(--abba-navy-deep);
+  border: 1px solid var(--abba-navy-border);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+  color: var(--abba-on-dark);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.abba-map-tooltip::before { display: none; }
+.abba-map-tooltip--hub {
+  background: var(--abba-yellow);
+  border-color: var(--abba-yellow);
+  color: var(--abba-navy);
+  font-weight: 800;
+}
+
+/* Só leitor de tela (lista de destinos do mapa, tooltips não são acessíveis). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
