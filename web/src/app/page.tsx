@@ -23,8 +23,13 @@ export const metadata = buildPageMetadata({
 });
 
 export default function HomePage() {
-  const heroFleet = REAL_FLEET_GALLERY[0];
-  const galleryFleet = REAL_FLEET_GALLERY.slice(1);
+  // Hero Industrial Editorial: frota rodoviária real (placas borradas no asset).
+  const heroFleet =
+    REAL_FLEET_GALLERY.find((item) => item.src.includes("frota-vw")) ??
+    REAL_FLEET_GALLERY[0];
+  const galleryFleet = REAL_FLEET_GALLERY.filter(
+    (item) => item.src !== heroFleet.src
+  );
 
   return (
     <>
