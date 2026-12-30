@@ -16,10 +16,23 @@ export function buildPageMetadata({
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const canonicalUrl = `${baseUrl}${normalizedPath === "/" ? "" : normalizedPath}`;
   const ogImage = `${baseUrl}/frota/scania-sider.webp`;
+  // Verificação Search Console/Bing por env — token real do dono, nunca inventado.
+  const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+  const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim();
 
   return {
     title,
     description,
+    ...(googleVerification || bingVerification
+      ? {
+          verification: {
+            ...(googleVerification ? { google: googleVerification } : {}),
+            ...(bingVerification
+              ? { other: { "msvalidate.01": bingVerification } }
+              : {}),
+          },
+        }
+      : {}),
     alternates: {
       canonical: canonicalUrl,
     },
@@ -73,8 +86,33 @@ export function buildLocalBusinessSchema(type: "LocalBusiness" | "MovingCompany"
       streetAddress: `${SITE_CONFIG.streetAddress} - ${SITE_CONFIG.neighborhood}`,
       addressLocality: SITE_CONFIG.city,
       addressRegion: SITE_CONFIG.state,
+      postalCode: SITE_CONFIG.postalCode,
       addressCountry: SITE_CONFIG.country,
     },
+    geo: {
+      "@type": "GeoCoordinates",
+      latitude: SITE_CONFIG.geo.latitude,
+      longitude: SITE_CONFIG.geo.longitude,
+    },
+    hasMap: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      `${SITE_CONFIG.brandName} ${SITE_CONFIG.streetAddress} ${SITE_CONFIG.city} ${SITE_CONFIG.state}`
+    )}`,
+    contactPoint: [
+      {
+        "@type": "ContactPoint",
+        telephone,
+        contactType: "sales",
+        areaServed: "BR",
+        availableLanguage: "pt-BR",
+      },
+      {
+        "@type": "ContactPoint",
+        telephone: `+55${SITE_CONFIG.officePhone.replace(/\D/g, "")}`,
+        contactType: "customer service",
+        areaServed: "BR",
+        availableLanguage: "pt-BR",
+      },
+    ],
     areaServed: {
       "@type": "Country",
       name: "Brasil",
