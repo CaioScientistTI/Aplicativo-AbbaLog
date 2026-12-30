@@ -8,7 +8,20 @@ from rest_framework.response import Response
 from core.models import Employee
 from django.db.migrations.recorder import MigrationRecorder
 import os
+from django.db import connection
 
+
+def _schema_diag():
+    try:
+        with connection.cursor() as c:
+            tables = connection.introspection.table_names(c)
+            cols = {}
+            for t in ("core_trip", "core_lead"):
+                if t in tables:
+                    cols[t] = [col.name for col in connection.introspection.get_table_description(c, t)]
+            return {"tables_new": [t for t in tables if t in ("core_deliveryproof", "core_internalnotification")], "cols": cols}
+    except Exception as exc:
+        return {"error": str(exc)[:200]}
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
@@ -39,6 +52,7 @@ def health(request):
             "production_ready": (not is_ephemeral) and has_gestor,
             "warnings": warnings,
             "migrations_applied": list(MigrationRecorder.Migration.objects.filter(app="core").order_by("applied").values_list("name", flat=True)),
+            "schema_diag": _schema_diag(),
             "migrate_error": os.environ.get("ABBA_MIGRATE_ERROR", "")[:300],
         }
     )
