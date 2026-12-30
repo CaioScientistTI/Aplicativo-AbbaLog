@@ -135,7 +135,10 @@ export interface LeadDto {
   desired_date: string | null;
   urgency: string;
   contact_name: string;
+  /** Sempre mascarado pelo servidor; completo só via reveal-contact auditado. */
   whatsapp: string;
+  whatsapp_masked?: string;
+  whatsapp_revealed?: boolean;
   summary_text: string;
   source_page: string;
   gclid: string;
@@ -184,12 +187,29 @@ export interface AuditLogDto {
   created_at: string;
 }
 
+export interface DataLineageDto {
+  source: string;
+  period: { basis: string; from: string | null; to: string | null };
+  freshness: { generated_at: string; latest_trip_started_at?: string | null; latest_trip_ended_at?: string | null };
+  completeness?: { trips_with_calculated_cost: number; trips_total: number };
+  lineage: string;
+}
+
 export interface CostReportDto {
   formula: string;
   trips_count: number;
   total_distance_km: string;
   total_cost: string;
   trips: TripDto[];
+  data_lineage?: DataLineageDto;
+}
+
+export interface LeadRevealDto {
+  id: number;
+  whatsapp: string;
+  whatsapp_masked: string;
+  revealed_at: string;
+  audit_action: string;
 }
 
 export interface HealthDto {

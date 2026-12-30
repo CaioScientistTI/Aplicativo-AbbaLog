@@ -51,8 +51,9 @@ export default function RootLayout({
       className={plusJakartaSans.variable}
     >
       <body>
+        <a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
         <AnalyticsProvider />
-        {children}
+        <div id="conteudo" tabIndex={-1}>{children}</div>
         <StickyConversionBar />
       </body>
     </html>

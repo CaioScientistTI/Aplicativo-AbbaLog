@@ -20,6 +20,8 @@ from .models import (
     Vehicle,
 )
 
+from .services.privacy import mask_phone, redact_phone_numbers
+
 PUBLIC_EMPLOYEE_ROLES = [
     (Employee.Role.MOTORISTA, Employee.Role.MOTORISTA.label),
     (Employee.Role.AJUDANTE, Employee.Role.AJUDANTE.label),
@@ -156,10 +158,47 @@ class LeadPublicCreateSerializer(serializers.ModelSerializer):
 
 
 class LeadGestorSerializer(serializers.ModelSerializer):
+    """Lead para o Gestor com PII mascarada NO SERVIDOR.
+
+    `whatsapp` sai sempre mascarado; o número completo só sai pelo
+    endpoint auditado POST /leads/<id>/reveal-contact/ (perfil Gestor).
+    `summary_text`/`notes` são redigidos na leitura porque o resumo da
+    cotação embute o telefone em texto livre. Escrita (estágio, notas)
+    continua funcionando como antes.
+    """
+
+    whatsapp_masked = serializers.SerializerMethodField()
+    whatsapp_revealed = serializers.SerializerMethodField()
+
     class Meta:
         model = Lead
-        fields = "__all__"
+        fields = [
+            "id", "service", "origin", "destination", "cargo_type", "weight",
+            "volume", "desired_date", "urgency", "contact_name", "whatsapp",
+            "whatsapp_masked", "whatsapp_revealed", "summary_text", "source_page",
+            "gclid", "utm_source", "utm_medium", "utm_campaign", "utm_term",
+            "utm_content", "stage", "loss_reason", "notes", "qualified_at",
+            "offline_conversion_payload", "created_at", "updated_at",
+        ]
         read_only_fields = ["id", "created_at", "updated_at", "qualified_at", "offline_conversion_payload"]
+
+    def get_whatsapp_masked(self, obj) -> str:
+        return mask_phone(obj.whatsapp)
+
+    def get_whatsapp_revealed(self, obj) -> bool:
+        return False
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["whatsapp"] = mask_phone(instance.whatsapp)
+        data["summary_text"] = redact_phone_numbers(instance.summary_text, instance.whatsapp)
+        data["notes"] = redact_phone_numbers(instance.notes, instance.whatsapp)
+        if data.get("offline_conversion_payload"):
+            # Hash do telefone é para importação Ads no servidor, não para a tela.
+            payload = dict(data["offline_conversion_payload"])
+            payload.pop("hashed_phone_sha256", None)
+            data["offline_conversion_payload"] = payload
+        return data
 
 
 class VehicleSerializer(serializers.ModelSerializer):

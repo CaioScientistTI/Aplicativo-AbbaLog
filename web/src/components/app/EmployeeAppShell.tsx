@@ -1383,7 +1383,7 @@ export function EmployeeAppShell() {
                       </div>
                     </div>
 
-                    <div className="a2-card rota-glass" style={{display:"grid",gap:"8px"}}><strong>Registrar gasto da rota</strong><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px"}}><select className="abba-input" value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)} aria-label="Categoria da despesa"><option value="PEDAGIO">Pedágio</option><option value="COMBUSTIVEL">Combustível</option><option value="ALIMENTACAO">Alimentação</option><option value="MANUTENCAO">Manutenção</option><option value="OUTRO">Outro</option></select><select className="abba-input" value={expenseDirection} onChange={e=>setExpenseDirection(e.target.value)} aria-label="Sentido"><option value="IDA">Ida</option><option value="VOLTA">Volta</option></select><input className="abba-input" placeholder="Cidade" value={expenseCity} onChange={e=>setExpenseCity(e.target.value)} /><input id="expense-amount" className="abba-input" type="number" min="0" step="0.01" placeholder="Valor R$" value={expenseAmount} onChange={e=>setExpenseAmount(e.target.value)} /></div><Button variant="a2-ghost" fullWidth loading={expenseSaving} onClick={handleAddExpense}>Salvar despesa</Button></div>
+                    <div className="a2-card rota-glass" style={{display:"grid",gap:"8px"}}><strong>Registrar gasto da rota</strong><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px"}}><select className="abba-input" value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)} aria-label="Categoria da despesa"><option value="PEDAGIO">Pedágio</option><option value="COMBUSTIVEL">Combustível</option><option value="ALIMENTACAO">Alimentação</option><option value="MANUTENCAO">Manutenção</option><option value="OUTRO">Outro</option></select><select className="abba-input" value={expenseDirection} onChange={e=>setExpenseDirection(e.target.value)} aria-label="Sentido"><option value="IDA">Ida</option><option value="VOLTA">Volta</option></select><input aria-label="Cidade da despesa" className="abba-input" placeholder="Cidade" value={expenseCity} onChange={e=>setExpenseCity(e.target.value)} /><input id="expense-amount" aria-label="Valor da despesa em reais" className="abba-input" type="number" min="0" step="0.01" placeholder="Valor R$" value={expenseAmount} onChange={e=>setExpenseAmount(e.target.value)} /></div><Button variant="a2-ghost" fullWidth loading={expenseSaving} onClick={handleAddExpense}>Salvar despesa</Button></div>
                     <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}><Button variant="a2-primary" fullWidth onClick={()=>{setExpenseCategory("PEDAGIO");document.getElementById("expense-amount")?.focus();}}>＋ Pedágio</Button><Button variant="a2-ghost" fullWidth onClick={()=>setGpsPaused(v=>!v)}>{gpsPaused?"Retomar GPS":"Pausar GPS"}</Button></div>
                     <Button variant="a2-ghost" fullWidth onClick={handleManualGpsPing}>
                       Atualizar ponto GPS agora
@@ -1481,7 +1481,8 @@ export function EmployeeAppShell() {
                 theme="dark"
                 eyebrow="Sem registros"
                 title="Nenhuma jornada registrada ainda"
-                description="Quando você iniciar na aba Início, o registro aparecerá aqui com tempo, distância e sincronização."
+                description="Próximo passo: inicie sua jornada na aba Início. Tempo, distância e sincronização aparecem aqui."
+                action={<button type="button" className="abba-btn abba-btn--a2-primary" onClick={() => setTab("inicio")}>Ir ao Início e começar</button>}
               />
             ) : (
               trips.slice(0, 12).map((t) => (
@@ -1518,7 +1519,8 @@ export function EmployeeAppShell() {
                 theme="dark"
                 eyebrow="Sem viagem"
                 title="Nenhuma viagem concluída ou ativa"
-                description="Ao iniciar ou finalizar uma jornada, distância, tempo e custo auditável aparecerão aqui."
+                description="Próximo passo: inicie uma jornada no Início. Distância, tempo e custo com fórmula clara aparecem aqui."
+                action={<button type="button" className="abba-btn abba-btn--a2-primary" onClick={() => setTab("inicio")}>Ir ao Início e começar</button>}
               />
             ) : (
               <div className="a2-card rota-glass rota-card" style={{ display: "grid", gap: "14px" }}>

@@ -15,6 +15,7 @@ import {
   type CostReportDto,
   type EmployeeDto,
   type LeadDto,
+  type LeadRevealDto,
   type OperationalSettingsDto,
   type OperationRegionDto,
   type StoredSession,
@@ -23,7 +24,6 @@ import {
   type VehicleDto,
 } from "@/lib/app-api";
 import { TripTrailMap } from "./TripTrailMap";
-import { maskPhone } from "@/lib/privacy";
 
 type GestorTab =
   | "leads"
@@ -60,7 +60,9 @@ export function GestorDashboard() {
   const [report, setReport] = useState<CostReportDto | null>(null);
 
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
-  const [revealedLeadId, setRevealedLeadId] = useState<number | null>(null);
+  const [revealedPhones, setRevealedPhones] = useState<Record<number, string>>({});
+  const [revealingLeadId, setRevealingLeadId] = useState<number | null>(null);
+  const [loadedAt, setLoadedAt] = useState<string | null>(null);
   const [lossReasons, setLossReasons] = useState<Record<number, string>>({});
   const [adjustTripId, setAdjustTripId] = useState<number | null>(null);
   const [adjustDistanceKm, setAdjustDistanceKm] = useState("");
@@ -122,6 +124,8 @@ export function GestorDashboard() {
       setSettings(cfgData);
       setAuditLogs(auditData);
       setReport(repData);
+      setLoadedAt(new Date().toISOString());
+      setRevealedPhones({});
       if (tripsData.length > 0) {
         setSelectedTripId((prev) => prev ?? tripsData[0].id);
       }
@@ -208,6 +212,28 @@ export function GestorDashboard() {
       await loadAll(token);
     } catch (err) {
       setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao atualizar lead." });
+    }
+  }
+
+  async function handleRevealLead(lead: LeadDto) {
+    if (revealedPhones[lead.id]) {
+      setRevealedPhones((prev) => { const next = { ...prev }; delete next[lead.id]; return next; });
+      return;
+    }
+    setRevealingLeadId(lead.id);
+    setFeedback(null);
+    try {
+      const data = await apiRequest<LeadRevealDto>(`/leads/${lead.id}/reveal-contact/`, {
+        method: "POST",
+        body: { purpose: "contato comercial" },
+        token,
+      });
+      setRevealedPhones((prev) => ({ ...prev, [lead.id]: data.whatsapp }));
+      setFeedback({ kind: "ok", text: `Telefone do lead #${lead.id} revelado — acesso registrado na auditoria.` });
+    } catch (err) {
+      setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Não foi possível revelar o telefone." });
+    } finally {
+      setRevealingLeadId(null);
     }
   }
 
@@ -479,32 +505,26 @@ export function GestorDashboard() {
 
       <main className="abba-container rota-pro-main" style={{ paddingTop: "24px", paddingBottom: "48px", display: "grid", gap: "20px" }}>
         <section className="rota-pro-hero"><div><span className="rota-kicker">Rota Viva Pro</span><h1>Operação, custo e cliente em uma só vista.</h1><p>Leads, viagens, alertas e BI com telefone oculto na tela e próximo passo claro.</p></div><div className="rota-pro-actions"><button type="button" onClick={() => setTab("viagens")}>Ver mapa</button><button type="button" onClick={() => setTab("alertas")}>Alertas ({openAlertsCount})</button><button type="button" onClick={() => setTab("relatorios")}>BI e exportação</button></div></section>
-        {/* KPIs rápidos */}
+        {/* KPIs rápidos — cada número declara fonte, período e frescor */}
+        <p role="status" style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.72)" }}>
+          Fonte: API Abba Log (leads, viagens, alertas e equipe) · Período: registros carregados nesta tela
+          {loadedAt ? ` · Atualizado às ${new Date(loadedAt).toLocaleTimeString("pt-BR")}` : ""}
+          {" "}· Telefone de lead mascarado no servidor; revelar registra auditoria.
+        </p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }}>
-          <div className="a2-card">
-            <div className="a2-metric-label">Leads no funil</div>
-            <div className="a2-metric-value">{leads.length}</div>
-          </div>
-          <div className="a2-card">
-            <div className="a2-metric-label">Leads qualificados</div>
-            <div className="a2-metric-value" style={{ color: "var(--abba-yellow)" }}>
-              {leads.filter((l) => l.qualified_at).length}
+          {([
+            ["Leads no funil", leads.length, "Fonte: cotações do site · todos os estágios carregados", undefined],
+            ["Leads qualificados", leads.filter((l) => l.qualified_at).length, "Fonte: leads com qualified_at · conversão offline", "var(--abba-yellow)"],
+            ["Viagens registradas", trips.length, "Fonte: jornadas do app · GPS só com consentimento", undefined],
+            ["Alertas abertos", openAlertsCount, "Fonte: alertas sem ciência do gestor", openAlertsCount > 0 ? "#ffb3ab" : "#8ef0c0"],
+            ["Aprovações pendentes", pendingEmployeesCount, "Fonte: cadastros aguardando aprovação (nunca Gestor automático)", undefined],
+          ] as const).map(([label, value, lineage, color]) => (
+            <div key={label} className="a2-card">
+              <div className="a2-metric-label">{label}</div>
+              <div className="a2-metric-value" style={color ? { color } : undefined}>{value}</div>
+              <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.66)", marginTop: "4px" }}>{lineage}</div>
             </div>
-          </div>
-          <div className="a2-card">
-            <div className="a2-metric-label">Viagens registradas</div>
-            <div className="a2-metric-value">{trips.length}</div>
-          </div>
-          <div className="a2-card">
-            <div className="a2-metric-label">Alertas abertos</div>
-            <div className="a2-metric-value" style={{ color: openAlertsCount > 0 ? "#ffb3ab" : "#8ef0c0" }}>
-              {openAlertsCount}
-            </div>
-          </div>
-          <div className="a2-card">
-            <div className="a2-metric-label">Aprovações pendentes</div>
-            <div className="a2-metric-value">{pendingEmployeesCount}</div>
-          </div>
+          ))}
         </div>
 
         {/* Navegação de abas */}
@@ -587,7 +607,8 @@ export function GestorDashboard() {
                 theme="dark"
                 eyebrow="Sem leads ainda"
                 title="Nenhuma cotação recebida"
-                description="Envie uma cotação pela Home (/) ou páginas de serviço para vê-la aparecer aqui com UTM e gclid."
+                description="Próximo passo: abra o site e envie uma cotação de teste — ela aparece aqui com origem e campanha, telefone mascarado."
+                action={<Link href="/" className="abba-btn abba-btn--a2-primary">Abrir site e cotar</Link>}
               />
             ) : (
               leads.map((lead) => (
@@ -598,7 +619,8 @@ export function GestorDashboard() {
                         #{lead.id} · {lead.contact_name}
                       </strong>{" "}
                       <span style={{ fontSize: "12px", color: "var(--abba-yellow)" }}>
-                        ({revealedLeadId === lead.id ? lead.whatsapp : maskPhone(lead.whatsapp)}) <button type="button" className="state-pill state-pill--dark" onClick={() => setRevealedLeadId(revealedLeadId === lead.id ? null : lead.id)}>{revealedLeadId === lead.id ? "Ocultar" : "Revelar"}</button>
+                        ({revealedPhones[lead.id] ?? lead.whatsapp_masked ?? lead.whatsapp}){" "}
+                        <button type="button" className="state-pill state-pill--dark" aria-expanded={Boolean(revealedPhones[lead.id])} aria-label={`${revealedPhones[lead.id] ? "Ocultar" : "Revelar"} telefone do lead ${lead.id} (revelar registra auditoria)`} disabled={revealingLeadId === lead.id} onClick={() => void handleRevealLead(lead)}>{revealingLeadId === lead.id ? "Revelando…" : revealedPhones[lead.id] ? "Ocultar" : "Revelar (auditado)"}</button>
                       </span>
                     </div>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
@@ -617,7 +639,7 @@ export function GestorDashboard() {
 
                   <div style={{ fontSize: "11px", fontFamily: "var(--font-mono)", color: "rgba(255,255,255,0.68)" }}>
                     Página: {lead.source_page} · UTM: {lead.utm_source || "-"} /{" "}
-                    {lead.utm_campaign || "-"} · gclid: {lead.gclid || "-"}
+                    {lead.utm_campaign || "-"} · gclid: {lead.gclid ? `${lead.gclid.slice(0, 12)}…` : "-"}
                   </div>
 
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
@@ -640,7 +662,7 @@ export function GestorDashboard() {
                     <input
                       className="abba-input"
                       style={{ flex: 1, minWidth: "200px" }}
-                      placeholder="Motivo da perda (obrigatório ao marcar Perdido)"
+                      aria-label="Motivo da perda do lead" placeholder="Motivo da perda (obrigatório ao marcar Perdido)"
                       value={lossReasons[lead.id] ?? lead.loss_reason}
                       onChange={(e) =>
                         setLossReasons((prev) => ({
@@ -673,7 +695,8 @@ export function GestorDashboard() {
                 theme="dark"
                 eyebrow="Sem viagens"
                 title="Nenhuma jornada iniciada"
-                description="As viagens registradas no PWA /app aparecerão aqui com trilha GPS e cálculo auditável."
+                description="Próximo passo: a equipe inicia a jornada no app /app; aqui você vê mapa, custo e alertas."
+                action={<Link href="/app" className="abba-btn abba-btn--a2-primary">Abrir app da equipe</Link>}
               />
             ) : (
               <div style={{ display: "grid", gap: "10px" }}>
@@ -758,7 +781,7 @@ export function GestorDashboard() {
                           step="0.01"
                           min="0"
                           required
-                          placeholder="Nova dist. (km)"
+                          aria-label="Nova distância em km" placeholder="Nova dist. (km)"
                           value={adjustDistanceKm}
                           onChange={(e) => setAdjustDistanceKm(e.target.value)}
                         />
@@ -766,7 +789,7 @@ export function GestorDashboard() {
                           className="abba-input"
                           required
                           minLength={5}
-                          placeholder="Justificativa obrigatória do ajuste (auditado)"
+                          aria-label="Justificativa do ajuste de distância" placeholder="Justificativa obrigatória do ajuste (auditado)"
                           value={adjustReason}
                           onChange={(e) => setAdjustReason(e.target.value)}
                         />
@@ -924,20 +947,20 @@ export function GestorDashboard() {
             {/* Frota */}
             <form onSubmit={handleCreateVehicle} className="a2-card" style={{ display: "grid", gap: "10px", alignContent: "start" }}>
               <h3 style={{ margin: 0, fontSize: "16px" }}>1. Frota (Placas e eixos)</h3>
-              <input className="abba-input" required placeholder="Placa (ex.: ABC1D23)" value={newPlate} onChange={(e) => setNewPlate(e.target.value)} />
-              <input className="abba-input" required placeholder="Modelo (ex.: Scania R440)" value={newModel} onChange={(e) => setNewModel(e.target.value)} />
+              <input className="abba-input" required aria-label="Placa do veículo" placeholder="Placa (ex.: ABC1D23)" value={newPlate} onChange={(e) => setNewPlate(e.target.value)} />
+              <input className="abba-input" required aria-label="Modelo do veículo" placeholder="Modelo (ex.: Scania R440)" value={newModel} onChange={(e) => setNewModel(e.target.value)} />
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                <select className="abba-input" value={newBodyType} onChange={(e) => setNewBodyType(e.target.value)}>
+                <select aria-label="Tipo de carroceria" className="abba-input" value={newBodyType} onChange={(e) => setNewBodyType(e.target.value)}>
                   <option value="UTILITARIO">Utilitário</option>
                   <option value="CARROCERIA">Carroceria</option>
                   <option value="SIDER">Sider</option>
                   <option value="BAU">Baú</option>
                   <option value="PLATAFORMA">Plataforma</option>
                 </select>
-                <input className="abba-input" type="number" min="2" max="9" required placeholder="Eixos" value={newAxles} onChange={(e) => setNewAxles(e.target.value)} />
+                <input className="abba-input" type="number" min="2" max="9" required aria-label="Número de eixos" placeholder="Eixos" value={newAxles} onChange={(e) => setNewAxles(e.target.value)} />
               </div>
-              <input className="abba-input" type="number" placeholder="Capacidade (kg) — opcional" value={newCapKg} onChange={(e) => setNewCapKg(e.target.value)} />
-              <input className="abba-input" placeholder="ID Rastreador [PREENCHER se houver]" value={newTrackerId} onChange={(e) => setNewTrackerId(e.target.value)} />
+              <input className="abba-input" type="number" aria-label="Capacidade em kg (opcional)" placeholder="Capacidade (kg) — opcional" value={newCapKg} onChange={(e) => setNewCapKg(e.target.value)} />
+              <input className="abba-input" aria-label="ID do rastreador, preencher se houver" placeholder="ID Rastreador [PREENCHER se houver]" value={newTrackerId} onChange={(e) => setNewTrackerId(e.target.value)} />
               <Button type="submit" variant="a2-primary" fullWidth>Cadastrar veículo</Button>
               <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)", display: "grid", gap: "4px" }}>
                 {vehicles.length === 0 ? "Nenhum veículo cadastrado." : vehicles.map((v) => (
@@ -949,8 +972,8 @@ export function GestorDashboard() {
             {/* Tarifas por eixo */}
             <form onSubmit={handleUpsertTariff} className="a2-card" style={{ display: "grid", gap: "10px", alignContent: "start" }}>
               <h3 style={{ margin: 0, fontSize: "16px" }}>2. Tarifa (Custo/km por eixo)</h3>
-              <input className="abba-input" type="number" min="2" max="9" required placeholder="Nº de eixos" value={tariffAxles} onChange={(e) => setTariffAxles(e.target.value)} />
-              <input className="abba-input" type="number" step="0.01" min="0.01" required placeholder="Custo por km (R$)" value={tariffCost} onChange={(e) => setTariffCost(e.target.value)} />
+              <input className="abba-input" type="number" min="2" max="9" required aria-label="Número de eixos da tarifa" placeholder="Nº de eixos" value={tariffAxles} onChange={(e) => setTariffAxles(e.target.value)} />
+              <input className="abba-input" type="number" step="0.01" min="0.01" required aria-label="Custo por km em reais" placeholder="Custo por km (R$)" value={tariffCost} onChange={(e) => setTariffCost(e.target.value)} />
               <Button type="submit" variant="a2-primary" fullWidth>Salvar tarifa do eixo</Button>
               <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)", display: "grid", gap: "4px" }}>
                 {tariffs.length === 0 ? "Nenhuma tarifa cadastrada." : tariffs.map((t) => (
@@ -962,13 +985,13 @@ export function GestorDashboard() {
             {/* Regiões e Cerca Virtual */}
             <form onSubmit={handleCreateRegion} className="a2-card" style={{ display: "grid", gap: "10px", alignContent: "start" }}>
               <h3 style={{ margin: 0, fontSize: "16px" }}>3. Regiões e Cerca Virtual</h3>
-              <input className="abba-input" required placeholder="Nome da região (ex.: RMC Campinas)" value={regionName} onChange={(e) => setRegionName(e.target.value)} />
-              <input className="abba-input" type="number" step="0.001" required placeholder="Fator regional (ex.: 1.150)" value={regionFactor} onChange={(e) => setRegionFactor(e.target.value)} />
+              <input className="abba-input" required aria-label="Nome da região" placeholder="Nome da região (ex.: RMC Campinas)" value={regionName} onChange={(e) => setRegionName(e.target.value)} />
+              <input className="abba-input" type="number" step="0.001" required aria-label="Fator regional" placeholder="Fator regional (ex.: 1.150)" value={regionFactor} onChange={(e) => setRegionFactor(e.target.value)} />
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                <input className="abba-input" type="number" step="0.0001" placeholder="Centro Lat" value={regionLat} onChange={(e) => setRegionLat(e.target.value)} />
-                <input className="abba-input" type="number" step="0.0001" placeholder="Centro Lng" value={regionLng} onChange={(e) => setRegionLng(e.target.value)} />
+                <input className="abba-input" type="number" step="0.0001" aria-label="Latitude do centro da cerca" placeholder="Centro Lat" value={regionLat} onChange={(e) => setRegionLat(e.target.value)} />
+                <input className="abba-input" type="number" step="0.0001" aria-label="Longitude do centro da cerca" placeholder="Centro Lng" value={regionLng} onChange={(e) => setRegionLng(e.target.value)} />
               </div>
-              <input className="abba-input" type="number" step="0.5" placeholder="Raio da cerca (km)" value={regionRadius} onChange={(e) => setRegionRadius(e.target.value)} />
+              <input className="abba-input" type="number" step="0.5" aria-label="Raio da cerca em km" placeholder="Raio da cerca (km)" value={regionRadius} onChange={(e) => setRegionRadius(e.target.value)} />
               <Button type="submit" variant="a2-primary" fullWidth>Cadastrar região</Button>
               <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.75)", display: "grid", gap: "4px" }}>
                 {regions.length === 0 ? "Nenhuma região cadastrada." : regions.map((r) => (
@@ -999,7 +1022,7 @@ export function GestorDashboard() {
                 </label>
                 <label className="abba-field">
                   <span className="a2-metric-label">API Rastreador [PREENCHER]</span>
-                  <input className="abba-input" placeholder="Provedor / integração futura" value={settings.tracker_api_provider} onChange={(e) => setSettings({ ...settings, tracker_api_provider: e.target.value })} />
+                  <input className="abba-input" aria-label="Provedor de rastreador, preencher se houver" placeholder="Provedor / integração futura" value={settings.tracker_api_provider} onChange={(e) => setSettings({ ...settings, tracker_api_provider: e.target.value })} />
                 </label>
                 <Button type="submit" variant="a2-primary" fullWidth>Salvar limites</Button>
               </form>
@@ -1022,14 +1045,14 @@ export function GestorDashboard() {
                 <input
                   className="abba-input"
                   style={{ maxWidth: "180px" }}
-                  placeholder="Filtrar placa..."
+                  aria-label="Filtrar relatório por placa" placeholder="Filtrar placa..."
                   value={filterPlate}
                   onChange={(e) => setFilterPlate(e.target.value)}
                 />
                 <input
                   className="abba-input"
                   style={{ maxWidth: "220px" }}
-                  placeholder="Filtrar cliente..."
+                  aria-label="Filtrar relatório por cliente" placeholder="Filtrar cliente..."
                   value={filterCustomer}
                   onChange={(e) => setFilterCustomer(e.target.value)}
                 />
@@ -1046,6 +1069,13 @@ export function GestorDashboard() {
                 <Button variant="a2-ghost" onClick={() => handleExportRouteBi("csv")}>Trilha CSV</Button>
               </div>
 
+              {report?.data_lineage ? (
+                <p style={{ margin: 0, fontSize: "12px", color: "rgba(255,255,255,0.74)" }}>
+                  Fonte: {report.data_lineage.source} · Período: {report.data_lineage.period.from ? new Date(report.data_lineage.period.from).toLocaleDateString("pt-BR") : "sem viagens"} até {report.data_lineage.period.to ? new Date(report.data_lineage.period.to).toLocaleDateString("pt-BR") : "—"} · Gerado às {new Date(report.data_lineage.freshness.generated_at).toLocaleTimeString("pt-BR")}
+                  {report.data_lineage.completeness ? ` · Com custo calculado: ${report.data_lineage.completeness.trips_with_calculated_cost}/${report.data_lineage.completeness.trips_total} viagens` : ""}
+                  <br />Linhagem: {report.data_lineage.lineage}
+                </p>
+              ) : null}
               {report ? (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", paddingTop: "8px", borderTop: "1px solid var(--abba-navy-border)" }}>
                   <div>
@@ -1070,6 +1100,7 @@ export function GestorDashboard() {
               <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 800 }}>
                 Trilha de Auditoria (quem mudou o quê e quando)
               </h3>
+              {auditLogs.length === 0 ? <p style={{ margin: 0, fontSize: "13px", color: "rgba(255,255,255,0.74)" }}>Nenhuma ação auditada ainda. Revelar telefone, aprovar equipe e ajustar km aparecem aqui com autor e horário.</p> : null}
               <div style={{ display: "grid", gap: "6px", maxHeight: "340px", overflowY: "auto" }}>
                 {auditLogs.map((log) => (
                   <div

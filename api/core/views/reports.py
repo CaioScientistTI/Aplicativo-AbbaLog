@@ -3,7 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Max, Min, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -103,12 +103,39 @@ def reports_costs(request):
     total_dist = (agg["total_distance_km"] or Decimal("0.00")).quantize(Decimal("0.01"))
     total_cost = (agg["total_cost"] or Decimal("0.00")).quantize(Decimal("0.01"))
     limit, offset = _parse_pagination(request, default_limit=100)
+    bounds = qs.aggregate(first=Min("started_at"), last=Max("started_at"), last_end=Max("ended_at"))
+    trips_count = qs.count()
+    with_cost = qs.filter(calculated_cost__isnull=False).count()
     return Response(
         {
             "formula": "distância × custo/km histórico × fator regional histórico",
-            "trips_count": qs.count(),
+            "trips_count": trips_count,
             "total_distance_km": f"{total_dist:.2f}",
             "total_cost": f"{total_cost:.2f}",
             "trips": TripSerializer(qs[offset : offset + limit], many=True).data,
+            # Linhagem visível: todo número do BI declara fonte/período/frescor.
+            "data_lineage": {
+                "source": "Trip (jornadas do app /app) com snapshot de tarifa/fator congelado no início",
+                "period": {
+                    "basis": "started_at das viagens no filtro",
+                    "from": bounds["first"].isoformat() if bounds["first"] else None,
+                    "to": bounds["last"].isoformat() if bounds["last"] else None,
+                },
+                "filters": {
+                    "plate": request.query_params.get("plate") or None,
+                    "customer": request.query_params.get("customer") or None,
+                    "destination": request.query_params.get("destination") or None,
+                },
+                "freshness": {
+                    "generated_at": timezone.now().isoformat(),
+                    "latest_trip_started_at": bounds["last"].isoformat() if bounds["last"] else None,
+                    "latest_trip_ended_at": bounds["last_end"].isoformat() if bounds["last_end"] else None,
+                },
+                "completeness": {
+                    "trips_with_calculated_cost": with_cost,
+                    "trips_total": trips_count,
+                },
+                "lineage": "lead (cotação) → jornada/viagem (GPS consentido) → despesa → custo calculado → BI/exportação",
+            },
         }
     )

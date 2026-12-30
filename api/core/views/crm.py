@@ -19,6 +19,7 @@ from core.serializers import LeadGestorSerializer, LeadPublicCreateSerializer
 from core.services import (
     build_offline_conversion_payload,
     consume_public_lead_rate_limit,
+    mask_phone,
     record_audit,
 )
 
@@ -179,4 +180,36 @@ def leads_offline_conversions_csv(request):
         )
     resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = 'attachment; filename="abbalog-lead-qualified-offline.csv"'
+    return resp
+
+
+@api_view(["POST"])
+@permission_classes([IsGestor])
+def lead_reveal_contact(request, pk: int):
+    """Revela o WhatsApp completo de UM lead, só Gestor, com auditoria.
+
+    A lista/detalhe nunca traz o número (mascarado no servidor). Revelar
+    exige POST explícito (confirmação humana na tela) e grava
+    LEAD_CONTACT_REVEALED sem o telefone no log — só o final mascarado.
+    """
+    lead = get_object_or_404(Lead, pk=pk)
+    purpose = str(request.data.get("purpose") or "contato comercial").strip()[:120]
+    with transaction.atomic():
+        record_audit(
+            request.user,
+            "LEAD_CONTACT_REVEALED",
+            "Lead",
+            lead.id,
+            {"purpose": purpose, "whatsapp_masked": mask_phone(lead.whatsapp)},
+        )
+    resp = Response(
+        {
+            "id": lead.id,
+            "whatsapp": lead.whatsapp,
+            "whatsapp_masked": mask_phone(lead.whatsapp),
+            "revealed_at": timezone.now().isoformat(),
+            "audit_action": "LEAD_CONTACT_REVEALED",
+        }
+    )
+    resp["Cache-Control"] = "no-store"
     return resp

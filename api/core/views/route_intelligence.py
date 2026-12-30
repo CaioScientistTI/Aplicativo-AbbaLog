@@ -1,10 +1,11 @@
 from __future__ import annotations
 import csv, io
 from decimal import Decimal
-from django.db.models import Count, Sum
+from django.db.models import Count, Max, Min, Sum
 from django.db.models.functions import TruncDay, TruncMonth, TruncYear
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -90,4 +91,6 @@ def route_intelligence(request):
         r=HttpResponse(bio.getvalue(),content_type="application/vnd.openxmlformats-officedocumentocument.spreadsheetml.sheet"); r["Content-Disposition"]='attachment; filename="abbalog-trilha-rota-bi.xlsx"'; return r
     def clean(x):
         return [{k:(v.isoformat() if hasattr(v,"isoformat") else str(v) if isinstance(v,Decimal) else v) for k,v in row.items()} for row in x]
-    return Response({"period":period,"series":clean(series),"expenses_by_category":clean(by_category),"expenses_by_city":clean(by_city),"by_vehicle":clean(by_vehicle),"totals":{"trips":trips.count(),"distance_km":f'{(trips.aggregate(v=Sum("distance_km"))["v"] or Decimal(0)):.2f}',"calculated_cost":f'{(trips.aggregate(v=Sum("calculated_cost"))["v"] or Decimal(0)):.2f}',"expenses":f'{(expenses.aggregate(v=Sum("amount"))["v"] or Decimal(0)):.2f}'}})
+    bounds=trips.aggregate(first=Min("started_at"),last=Max("started_at"))
+    lineage={"source":"Trip + TripExpense + TripEvent (app /app, GPS consentido na jornada)","period":{"basis":f"started_at agrupado por {period}","from":bounds["first"].isoformat() if bounds["first"] else None,"to":bounds["last"].isoformat() if bounds["last"] else None},"freshness":{"generated_at":timezone.now().isoformat(),"latest_trip_started_at":bounds["last"].isoformat() if bounds["last"] else None},"lineage":"lead → cotação → jornada/viagem → despesa/pedágio → BI CSV/XLSX","pii":"sem telefone/PIN/GPS bruto nas exportações"}
+    return Response({"period":period,"data_lineage":lineage,"series":clean(series),"expenses_by_category":clean(by_category),"expenses_by_city":clean(by_city),"by_vehicle":clean(by_vehicle),"totals":{"trips":trips.count(),"distance_km":f'{(trips.aggregate(v=Sum("distance_km"))["v"] or Decimal(0)):.2f}',"calculated_cost":f'{(trips.aggregate(v=Sum("calculated_cost"))["v"] or Decimal(0)):.2f}',"expenses":f'{(expenses.aggregate(v=Sum("amount"))["v"] or Decimal(0)):.2f}'}})

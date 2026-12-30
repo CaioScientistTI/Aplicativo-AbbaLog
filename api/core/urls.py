@@ -15,6 +15,7 @@ urlpatterns = [
     # Leads (POST publico com anti-spam; GET/PATCH restritos ao Gestor)
     path("leads/", views.leads_collection, name="leads-collection"),
     path("leads/<int:pk>/", views.lead_detail, name="lead-detail"),
+    path("leads/<int:pk>/reveal-contact/", views.lead_reveal_contact, name="lead-reveal-contact"),
     path(
         "leads/offline-conversions.csv",
         views.leads_offline_conversions_csv,

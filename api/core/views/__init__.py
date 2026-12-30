@@ -11,7 +11,7 @@ from .accounts import (
     employee_update,
     employees_list,
 )
-from .crm import lead_detail, leads_collection, leads_offline_conversions_csv
+from .crm import lead_detail, lead_reveal_contact, leads_collection, leads_offline_conversions_csv
 from .fleet import (
     operational_settings_view,
     region_detail,
@@ -49,6 +49,7 @@ __all__ = [
     "employees_list",
     "health",
     "lead_detail",
+    "lead_reveal_contact",
     "leads_collection",
     "leads_offline_conversions_csv",
     "operational_settings_view",
