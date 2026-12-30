@@ -1,0 +1,45 @@
+# Cole este job em .github/workflows/ci.yml (indentação de jobs:).
+# Pendente: o app GitHub do Muse não tem permissão `workflows` (403 em 2026-12-29);
+# ativar concedendo a permissão ao app ou colando manualmente. Scripts já testados localmente.
+
+  security-platform:
+    name: Security & Platform (secret scan, SBOM, SCA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Secret scan (bloqueia)
+        run: python3 scripts/secret_scan.py
+
+      - name: Generate SBOM (CycloneDX)
+        run: python3 scripts/generate_sbom.py sbom.cdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          retention-days: 30
+
+      # SCA gratuito em modo relatório: vulnerabilidade transitiva sem
+      # correção disponível não trava deploy; triagem é humana (Dependabot).
+      - name: SCA Python (pip-audit, relatório)
+        continue-on-error: true
+        run: |
+          python -m pip install --quiet pip-audit
+          pip-audit -r api/requirements.txt
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: SCA Node (npm audit, relatório)
+        continue-on-error: true
+        working-directory: web
+        run: npm audit --audit-level=high

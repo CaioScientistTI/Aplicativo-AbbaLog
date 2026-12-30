@@ -45,7 +45,8 @@ tarifa/fator congelados) → despesa/pedágio → custo calculado → BI/exporta
 
 ## Segurança shift-down (CI)
 
-`.github/workflows/ci.yml`, job `security-platform`:
+`scripts/` + job `security-platform` pronto em `docs/ci-security-job.snippet.yml`
+(ativação no `ci.yml` pendente da permissão `workflows` do app GitHub — 403 ao tentar publicar; scripts testados localmente):
 - `scripts/secret_scan.py` — varredura de segredos nos arquivos versionados (bloqueia).
 - `scripts/generate_sbom.py` — SBOM CycloneDX (requirements + package-lock) como artefato.
 - SCA gratuito `pip-audit` + `npm audit --audit-level=high` em modo relatório
