@@ -17,6 +17,7 @@ import {
   type KpisDto,
   type LeadDto,
   type LeadRevealDto,
+  type NotificationDto,
   type OperationalSettingsDto,
   type RouteBiDto,
   type OperationRegionDto,
@@ -82,6 +83,8 @@ export function GestorDashboard() {
   const [revealingLeadId, setRevealingLeadId] = useState<number | null>(null);
   const [loadedAt, setLoadedAt] = useState<string | null>(null);
   const [lossReasons, setLossReasons] = useState<Record<number, string>>({});
+  const [leadValues, setLeadValues] = useState<Record<number, { estimated: string; closed: string }>>({});
+  const [notifications, setNotifications] = useState<NotificationDto[]>([]);
   const [adjustTripId, setAdjustTripId] = useState<number | null>(null);
   const [adjustDistanceKm, setAdjustDistanceKm] = useState("");
   const [adjustReason, setAdjustReason] = useState("");
@@ -122,6 +125,7 @@ export function GestorDashboard() {
         repData,
         kpiData,
         routeBiData,
+        notifData,
       ] = await Promise.all([
         apiRequest<LeadDto[]>("/leads/", { token }),
         apiRequest<TripDto[]>("/trips/", { token }),
@@ -135,8 +139,10 @@ export function GestorDashboard() {
         apiRequest<CostReportDto>("/reports/costs/", { token }),
         apiRequest<KpisDto>("/reports/kpis/", { token }).then((d) => { setKpiFailed(false); return d; }).catch(() => { setKpiFailed(true); return null; }),
         apiRequest<RouteBiDto>("/reports/route-intelligence/?period=month", { token }).catch(() => null),
+        apiRequest<{ items: NotificationDto[]; unread: number }>("/notifications/", { token }).catch(() => ({ items: [], unread: 0 })),
       ]);
       setLeads(leadsData);
+      setNotifications(notifData.items);
       setTrips(tripsData);
       setAlerts(alertsData);
       setEmployees(empData);
@@ -240,6 +246,16 @@ export function GestorDashboard() {
     } catch (err) {
       setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Erro ao atualizar lead." });
     }
+  }
+
+  async function handleLeadValues(lead: LeadDto) {
+    const v = leadValues[lead.id];
+    if (!v) return;
+    try {
+      const updated = await apiRequest<LeadDto>(`/leads/${lead.id}/`, { method: "PATCH", token, body: { estimated_value: v.estimated ? v.estimated.replace(/\./g, "").replace(",", ".") : null, closed_value: v.closed ? v.closed.replace(/\./g, "").replace(",", ".") : null } });
+      setLeads((prev) => prev.map((l) => (l.id === lead.id ? updated : l)));
+      setFeedback({ kind: "ok", text: `Valores do lead #${lead.id} salvos.` });
+    } catch (err) { setFeedback({ kind: "err", text: err instanceof Error ? err.message : "Falha ao salvar valores." }); }
   }
 
   async function handleRevealLead(lead: LeadDto) {
@@ -548,6 +564,7 @@ export function GestorDashboard() {
             ["Viagens registradas", kpis?.trips_total, "Fonte: total real no banco · jornadas do app, GPS consentido", undefined],
             ["Alertas abertos", kpis?.alerts_open, "Fonte: alertas sem ciência do gestor", (kpis?.alerts_open ?? 0) > 0 ? "var(--abba-danger-on-dark)" : "var(--abba-success-on-dark)"],
             ["Aprovações pendentes", kpis?.employees_pending, "Fonte: cadastros aguardando aprovação (nunca Gestor automático)", undefined],
+            ["Margem operacional", kpis ? `R$ ${(Number(kpis.revenue_total ?? 0) - Number(kpis.expenses_total ?? 0) - Number(kpis.calculated_cost_total ?? 0)).toFixed(2)}` : undefined, `Pipeline R$ ${kpis?.pipeline_estimated ?? "—"} · fechado R$ ${kpis?.closed_value_total ?? "—"} · ${kpis?.margin_formula ?? "receita − despesas − custo calculado"}`, "var(--abba-yellow)"],
           ] as const).map(([label, value, lineage, color]) => (
             <div key={label} className="a2-card">
               <div className="a2-metric-label">{label}</div>
@@ -609,6 +626,12 @@ export function GestorDashboard() {
           </div>
         ) : null}
 
+        {notifications.length ? (
+          <section aria-label="Notificações internas" className="a2-card" style={{ display: "grid", gap: 6 }}>
+            <strong>Notificações internas ({notifications.filter((n) => !n.read_at).length} não lidas)</strong>
+            {notifications.slice(0, 5).map((n) => <span key={n.id} style={{ fontSize: 13 }}>{n.read_at ? "✓" : "●"} {n.title} — {n.message} {!n.read_at ? <button type="button" onClick={() => void apiRequest(`/notifications/${n.id}/read/`, { method: "POST", token }).then(() => loadAll(token))}>Marcar lida</button> : null}</span>)}
+          </section>
+        ) : null}
         {loading ? (
           <StateCard
             kind="loading"
@@ -717,6 +740,12 @@ export function GestorDashboard() {
                         }))
                       }
                     />
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                    <input className="abba-input" inputMode="decimal" aria-label={`Valor estimado do lead ${lead.id}`} placeholder="Valor estimado R$" value={leadValues[lead.id]?.estimated ?? lead.estimated_value ?? ""} onChange={(e) => setLeadValues((prev) => ({ ...prev, [lead.id]: { estimated: e.target.value, closed: prev[lead.id]?.closed ?? lead.closed_value ?? "" } }))} />
+                    <input className="abba-input" inputMode="decimal" aria-label={`Valor fechado do lead ${lead.id}`} placeholder="Valor fechado R$" value={leadValues[lead.id]?.closed ?? lead.closed_value ?? ""} onChange={(e) => setLeadValues((prev) => ({ ...prev, [lead.id]: { estimated: prev[lead.id]?.estimated ?? lead.estimated_value ?? "", closed: e.target.value } }))} />
+                    <button type="button" onClick={() => void handleLeadValues(lead)}>Salvar valores</button>
+                    <select aria-label={`Responsável do lead ${lead.id}`} value={lead.assigned_to ?? ""} onChange={(e) => void apiRequest(`/leads/${lead.id}/`, { method: "PATCH", token, body: { assigned_to: e.target.value ? Number(e.target.value) : null } }).then(() => loadAll(token))}><option value="">Responsável: não atribuído</option>{employees.filter((e) => e.approval_status === "APROVADO").map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
                   </div>
                 </article>
               ))

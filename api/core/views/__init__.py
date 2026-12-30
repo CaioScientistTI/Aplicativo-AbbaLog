@@ -22,6 +22,7 @@ from .fleet import (
 )
 from .health import health
 from .route_intelligence import route_intelligence, trip_events, trip_expenses
+from .portal import notification_read, notifications_list, portal_tracking, trip_delivery_proof, trip_financial
 from .reports import alert_acknowledge, alerts_list, audit_list, reports_costs, reports_kpis
 from .trips import (
     trip_add_gps,
@@ -52,7 +53,12 @@ __all__ = [
     "lead_reveal_contact",
     "leads_collection",
     "leads_offline_conversions_csv",
+    "notification_read",
+    "notifications_list",
     "operational_settings_view",
+    "portal_tracking",
+    "trip_delivery_proof",
+    "trip_financial",
     "region_detail",
     "regions_collection",
     "reports_costs",

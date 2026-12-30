@@ -51,4 +51,9 @@ urlpatterns = [
     path("reports/route-intelligence/", views.route_intelligence, name="route-intelligence"),
     path("reports/costs/", views.reports_costs, name="reports-costs"),
     path("reports/kpis/", views.reports_kpis, name="reports-kpis"),
+    path("portal/<str:code>/", views.portal_tracking, name="portal-tracking"),
+    path("trips/<int:pk>/delivery-proof/", views.trip_delivery_proof, name="trip-delivery-proof"),
+    path("trips/<int:pk>/financial/", views.trip_financial, name="trip-financial"),
+    path("notifications/", views.notifications_list, name="notifications-list"),
+    path("notifications/<int:pk>/read/", views.notification_read, name="notification-read"),
 ]

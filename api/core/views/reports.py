@@ -10,7 +10,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from core.models import Alert, AuditLog, Employee, Lead, Trip
+from core.models import Alert, AuditLog, Employee, Lead, Trip, TripExpense
 from core.permissions import IsGestor
 from core.serializers import AlertSerializer, AuditLogSerializer, TripSerializer
 from core.services import generate_cost_report_csv, generate_cost_report_pdf, record_audit
@@ -124,7 +124,7 @@ def reports_costs(request):
             "trips_count": trips_count,
             "total_distance_km": f"{total_dist:.2f}",
             "total_cost": f"{total_cost:.2f}",
-            "trips": TripSerializer(qs[offset : offset + limit], many=True).data,
+            "trips": TripSerializer(qs[offset : offset + limit], many=True, context={"request": request}).data,
             # Linhagem visível: todo número do BI declara fonte/período/frescor.
             "data_lineage": {
                 "source": "Trip (jornadas do app /app) com snapshot de tarifa/fator congelado no início",
@@ -177,6 +177,12 @@ def reports_kpis(request):
             "leads_qualified": Lead.objects.filter(qualified_at__isnull=False).count(),
             "trips_total": Trip.objects.count(),
             "alerts_open": Alert.objects.filter(acknowledged_at__isnull=True).count(),
+            "pipeline_estimated": f"{(Lead.objects.exclude(stage__in=[Lead.Stage.FECHADO, Lead.Stage.PERDIDO]).aggregate(v=Sum("estimated_value"))["v"] or Decimal("0.00")):.2f}",
+            "closed_value_total": f"{(Lead.objects.filter(stage=Lead.Stage.FECHADO).aggregate(v=Sum("closed_value"))["v"] or Decimal("0.00")):.2f}",
+            "revenue_total": f"{(Trip.objects.aggregate(v=Sum("revenue_amount"))["v"] or Decimal("0.00")):.2f}",
+            "expenses_total": f"{(TripExpense.objects.filter(trip__revenue_amount__isnull=False).aggregate(v=Sum("amount"))["v"] or Decimal("0.00")):.2f}",
+            "calculated_cost_total": f"{(Trip.objects.filter(revenue_amount__isnull=False).aggregate(v=Sum("calculated_cost"))["v"] or Decimal("0.00")):.2f}",
+            "margin_formula": "só viagens com receita lançada: receita − despesas − custo calculado",
             "employees_pending": Employee.objects.filter(
                 approval_status=Employee.ApprovalStatus.PENDENTE
             ).count(),

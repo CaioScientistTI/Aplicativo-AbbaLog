@@ -162,6 +162,11 @@ class Lead(models.Model):
     )
     loss_reason = models.CharField(max_length=240, blank=True, default="")
     notes = models.TextField(blank=True, default="")
+    estimated_value = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    closed_value = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    assigned_to = models.ForeignKey(
+        "Employee", on_delete=models.SET_NULL, null=True, blank=True, related_name="assigned_leads"
+    )
 
     # Conversão offline lead_qualified (Google Ads Data Manager / GA4 Measurement)
     qualified_at = models.DateTimeField(null=True, blank=True)
@@ -335,8 +340,25 @@ class Trip(models.Model):
         max_digits=12, decimal_places=2, null=True, blank=True
     )
     occurrences = models.TextField(blank=True, default="")
+    revenue_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    lead = models.ForeignKey("Lead", on_delete=models.SET_NULL, null=True, blank=True, related_name="trips")
+    tracking_code = models.CharField(max_length=40, unique=True, db_index=True, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        if not self.tracking_code:
+            self.tracking_code = secrets.token_urlsafe(18)
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = list(kwargs["update_fields"]) + ["tracking_code"]
+        super().save(*args, **kwargs)
+
+    @property
+    def margin_amount(self):
+        if self.revenue_amount is None:
+            return None
+        expenses = sum((e.amount for e in self.expenses.all()), Decimal("0.00"))
+        return self.revenue_amount - expenses - (self.calculated_cost or Decimal("0.00"))
 
     class Meta:
         ordering = ["-started_at"]
@@ -393,6 +415,7 @@ class TripPhoto(models.Model):
         SELFIE_FIM = "SELFIE_FIM", "Selfie fim"
         OCORRENCIA = "OCORRENCIA", "Ocorrência"
         SERVICO = "SERVICO", "Serviço"
+        ENTREGA = "ENTREGA", "Entrega"
 
     class StorageBackend(models.TextChoices):
         PRIVATE_FS = "private_fs", "Armazenamento privado em disco"
@@ -476,6 +499,40 @@ class AuditLog(models.Model):
     entity_id = models.CharField(max_length=64, blank=True, default="")
     changes = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class DeliveryProof(models.Model):
+    """Canhoto digital: recebedor + assinatura desenhada na tela."""
+
+    trip = models.OneToOneField(Trip, on_delete=models.CASCADE, related_name="delivery_proof")
+    client_sync_id = models.CharField(max_length=80, unique=True, null=True, blank=True, db_index=True)
+    receiver_name = models.CharField(max_length=160)
+    signature_data_url = models.TextField()
+    notes = models.CharField(max_length=280, blank=True, default="")
+    delivered_at = models.DateTimeField(default=timezone.now)
+    created_by = models.ForeignKey(Employee, on_delete=models.SET_NULL, null=True, blank=True, related_name="delivery_proofs")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class InternalNotification(models.Model):
+    class Kind(models.TextChoices):
+        LEAD_NOVO = "LEAD_NOVO", "Lead novo"
+        ENTREGA = "ENTREGA", "Entrega registrada"
+        VIAGEM_CONCLUIDA = "VIAGEM_CONCLUIDA", "Viagem concluída"
+        ALERTA = "ALERTA", "Alerta"
+
+    recipient = models.ForeignKey(Employee, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
+    for_gestores = models.BooleanField(default=True, db_index=True)
+    kind = models.CharField(max_length=30, choices=Kind.choices, db_index=True)
+    title = models.CharField(max_length=160)
+    message = models.CharField(max_length=280, blank=True, default="")
+    entity_type = models.CharField(max_length=60, blank=True, default="")
+    entity_id = models.CharField(max_length=64, blank=True, default="")
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
         ordering = ["-created_at"]

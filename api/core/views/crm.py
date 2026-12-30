@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from core.models import Lead
+from core.models import InternalNotification, Lead
 from core.permissions import IsGestor
 from core.serializers import LeadGestorSerializer, LeadPublicCreateSerializer
 from core.services import (
@@ -95,6 +95,7 @@ def leads_collection(request):
                     "has_gclid": bool(lead.gclid),
                 },
             )
+            InternalNotification.objects.create(kind=InternalNotification.Kind.LEAD_NOVO, title="Lead novo de cotação", message=redact_pii(f"{lead.service}: {lead.origin} → {lead.destination}", lead.whatsapp, lead.contact_name)[:280], entity_type="Lead", entity_id=str(lead.id), for_gestores=True)
         return Response(LeadPublicCreateSerializer(lead).data, status=status.HTTP_201_CREATED)
 
     if not IsGestor().has_permission(request, None):

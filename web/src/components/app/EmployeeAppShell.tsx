@@ -35,10 +35,11 @@ import {
 } from "@/lib/offline-queue";
 import { PwaInstallCard } from "./PwaInstallCard";
 import { TripTrailMap } from "./TripTrailMap";
+import { DeliveryProofCard } from "./DeliveryProofCard";
 import { SITE_CONFIG } from "@/lib/site-data";
 import { roleLabel, tariffLabel, tripStatusLabel } from "@/lib/app-labels";
 
-type AppTab = "inicio" | "jornada" | "viagem";
+type AppTab = "inicio" | "jornada" | "viagem" | "entregas" | "perfil";
 type AuthMode = "login" | "register" | "bootstrap";
 
 interface GpsTelemetryState {
@@ -129,6 +130,7 @@ export function EmployeeAppShell() {
   const [tripExpenses,setTripExpenses]=useState<{tripId:number;items:TripExpenseDto[]}|null>(null);
   const [tripEvents,setTripEvents]=useState<{tripId:number;items:TripEventDto[]}|null>(null);
   const [expenseSaving,setExpenseSaving]=useState(false);
+  const [deliveryTripId,setDeliveryTripId]=useState<number|null>(null);
 
   const watchIdRef = useRef<number | null>(null);
 
@@ -1463,7 +1465,7 @@ export function EmployeeAppShell() {
         {/* ABA 2: JORNADA — Histórico + Fila Offline + Instalar Android/iPhone */}
         {tab === "jornada" ? (
           <div style={{ display: "grid", gap: "14px" }}>
-            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Suas jornadas</h2><div className="rota-quick"><button type="button" onClick={() => setTab("inicio")}>Ir ao Início para registrar gasto</button><button type="button" onClick={() => setTab("viagem")}>Ver rota e custo</button></div>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Histórico de viagens</h2><div className="rota-quick"><button type="button" onClick={() => setTab("inicio")}>Ir ao Início para registrar gasto</button><button type="button" onClick={() => setTab("viagem")}>Ver rota e custo</button></div>
             <PwaInstallCard />
             {trips[0] ? <TripTrailMap points={trips[0].gps_points} tripId={trips[0].id} expenses={tripExpenses?.tripId===trips[0].id?tripExpenses.items:[]} events={tripEvents?.tripId===trips[0].id?tripEvents.items:[]} /> : null}
 
@@ -1568,6 +1570,24 @@ export function EmployeeAppShell() {
             )}
           </div>
         ) : null}
+        {tab === "entregas" ? (
+          <div style={{ display: "grid", gap: "14px" }}>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Entregas</h2>
+            {trips.length ? <><label>Viagem da entrega<select aria-label="Viagem da entrega" value={deliveryTripId ?? latestTrip?.id ?? ""} onChange={(e)=>setDeliveryTripId(Number(e.target.value))} style={{width:"100%",minHeight:44,marginTop:6}}>{trips.slice(0,12).map((t)=><option key={t.id} value={t.id}>#{t.id} · {t.destination_label || t.customer_name || "Operação"} · {tripStatusLabel(t.status)}</option>)}</select></label><DeliveryProofCard key={deliveryTripId ?? latestTrip?.id} tripId={deliveryTripId ?? latestTrip!.id} trackingCode={trips.find((t)=>t.id===(deliveryTripId ?? latestTrip?.id))?.tracking_code} /></> : <StateCard kind="empty" theme="dark" eyebrow="Sem viagem" title="Nenhuma viagem para entregar" description="Inicie uma jornada no Início; o canhoto aparece aqui." action={<button type="button" className="abba-btn abba-btn--a2-primary" onClick={() => setTab("inicio")}>Ir ao Início</button>} />}
+          </div>
+        ) : null}
+        {tab === "perfil" ? (
+          <div style={{ display: "grid", gap: "14px" }}>
+            <h2 style={{ margin: 0, fontSize: "20px", fontWeight: 800 }}>Perfil</h2>
+            <div className="a2-card rota-glass rota-card" style={{ display: "grid", gap: 8 }}>
+              <strong>{emp.name}</strong>
+              <span>Matrícula {emp.matricula ?? "—"} · {roleLabel(emp.role)}</span>
+              <span>Permissões: {emp.role === "GESTOR" ? "operação completa, usuários, custos e relatórios" : "suas viagens, despesas, ocorrências e entregas"}</span>
+              <span>GPS: {gpsConsent ? "consentido" : "não consentido"} · {online ? "online" : "offline"} · {queueSnapshot.pendingCount} pendência(s)</span>
+            </div>
+            <PwaInstallCard />
+          </div>
+        ) : null}
       </main>
 
       {/* Navegação inferior fixa A2: Início · Jornada · Viagem */}
@@ -1586,8 +1606,10 @@ export function EmployeeAppShell() {
         {(
           [
             ["inicio", "Início"],
-            ["jornada", "Jornada"],
-            ["viagem", "Viagem"],
+            ["viagem", "Viagens"],
+            ["entregas", "Entregas"],
+            ["jornada", "Histórico"],
+            ["perfil", "Perfil"],
           ] as const
         ).map(([id, label]) => (
           <button

@@ -469,7 +469,7 @@
 
 .s1-proofs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-4);
   padding-top: var(--space-5);
   border-top: 1px solid var(--abba-yellow-divider);
@@ -660,7 +660,7 @@
 
 .s1-services-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-5);
   margin-top: var(--space-8);
 }
@@ -832,7 +832,7 @@
 
 .a2-tabbar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background-color: var(--abba-navy-deep);
   border-top: 1px solid var(--abba-navy-border);
   padding: var(--space-2) var(--space-2) var(--space-3);
@@ -862,7 +862,7 @@
 /* ---------- Grade de Tokens ---------- */
 .tokens-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-4);
   margin-top: var(--space-6);
 }
@@ -926,7 +926,7 @@
 
 .states-matrix {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-4);
   margin-top: var(--space-6);
 }
@@ -998,7 +998,7 @@
   }
 
   .s1-proofs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--space-3);
   }
 
