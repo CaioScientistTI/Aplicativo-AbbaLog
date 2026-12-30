@@ -15,7 +15,7 @@ export function buildPageMetadata({
   const baseUrl = SITE_CONFIG.getSiteUrl();
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const canonicalUrl = `${baseUrl}${normalizedPath === "/" ? "" : normalizedPath}`;
-  const ogImage = `${baseUrl}/frota/scania-sider.webp`;
+  const ogImage = `${baseUrl}/frota/carreta-empilhadeira.webp`;
   // Verificação Search Console/Bing por env — token real do dono, nunca inventado.
   const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
   const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim();
@@ -51,7 +51,7 @@ export function buildPageMetadata({
           url: ogImage,
           width: 1344,
           height: 756,
-          alt: "Carreta Scania Sider real da frota Abba Log Transportes",
+          alt: "Empilhadeira e carreta sider reais da Abba Log Transportes no TIC Campinas/SP",
         },
       ],
     },
@@ -76,7 +76,7 @@ export function buildLocalBusinessSchema(type: "LocalBusiness" | "MovingCompany"
     legalName: SITE_CONFIG.legalName,
     taxID: SITE_CONFIG.cnpj,
     url: baseUrl,
-    image: `${baseUrl}/frota/scania-sider.webp`,
+    image: `${baseUrl}/frota/carreta-empilhadeira.webp`,
     logo: `${baseUrl}/brand/logo-abba-log.png`,
     telephone,
     email: SITE_CONFIG.emails[0],
