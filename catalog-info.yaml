@@ -1,0 +1,12 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: abba-log
+  description: Site, PWA operacional e BI da Abba Log (Next.js + Django + PostgreSQL)
+  links:
+    - url: https://aplicativo-abbalog.vercel.app
+      title: Produção/repo
+spec:
+  type: service
+  lifecycle: production
+  owner: caio-farias
