@@ -4,6 +4,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { BrazilHubMap } from "@/components/site/BrazilHubMap";
 import { FaqAccordion } from "@/components/site/FaqAccordion";
 import { GuidedQuoteForm } from "@/components/site/GuidedQuoteForm";
+import { HomeHero } from "@/components/site/HomeHero";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { CONFIRMED_COMPANY_INFO, REAL_FLEET_GALLERY } from "@/design-system/tokens";
@@ -33,91 +34,10 @@ export default function HomePage() {
       <SiteHeader ctaHref="/#cotacao" />
 
       <main>
-        {/* Hero S1-A · Editorial Amarelo + Cotação Guiada Acima da Dobra */}
-        <section className="s1-hero">
-          <div className="abba-container s1-hero__grid">
-            <div>
-              <p className="s1-eyebrow">
-                {SITE_CONFIG.neighborhood} · {SITE_CONFIG.city}/{SITE_CONFIG.state} ·{" "}
-                Atendimento {SITE_CONFIG.hours}
-              </p>
-              <h1 className="s1-h1">
-                Transporte de cargas e logística em Campinas com frota própria de
-                pequeno, médio e grande porte.
-              </h1>
-              <p className="s1-lead">
-                {CONFIRMED_COMPANY_INFO.fleetSummary} Atendimento 24 horas para
-                todo o Brasil, com cotação guiada que organiza origem, destino,
-                carga e data antes do WhatsApp.
-              </p>
-
-              <div className="s1-actions">
-                <a href="#cotacao" className="abba-btn abba-btn--s1-primary abba-btn--lg">
-                  <span>Fazer cotação guiada</span>
-                  <span className="abba-btn__arrow" aria-hidden="true">
-                    →
-                  </span>
-                </a>
-                <Link href="/frota" className="abba-btn abba-btn--s1-outline abba-btn--lg">
-                  Conhecer a frota real
-                </Link>
-              </div>
-
-              <div className="s1-proofs">
-                <div>
-                  <div className="s1-proof__label">Base Operacional</div>
-                  <div className="s1-proof__value">TIC · Campinas/SP</div>
-                </div>
-                <div>
-                  <div className="s1-proof__label">Atendimento</div>
-                  <div className="s1-proof__value">24 horas por dia</div>
-                </div>
-                <div>
-                  <div className="s1-proof__label">Abrangência</div>
-                  <div className="s1-proof__value">Todo o Brasil</div>
-                </div>
-              </div>
-            </div>
-
-            <GuidedQuoteForm defaultService="transporte-de-cargas" />
-          </div>
-        </section>
-
-        {/* Faixa fotográfica real da frota (LCP) */}
-        <section className="abba-container" style={{ paddingTop: "var(--space-10)" }}>
-          <div className="s1-fleet-banner">
-            <Image
-              src={heroFleet.src}
-              alt={heroFleet.alt}
-              width={heroFleet.width}
-              height={heroFleet.height}
-              priority
-            />
-            <div className="s1-fleet-banner__scrim" aria-hidden="true" />
-            <div className="s1-fleet-banner__content">
-              <span
-                className="abba-badge abba-badge--yellow"
-                style={{ marginBottom: "10px" }}
-              >
-                Frota real Abba Log
-              </span>
-              <h2
-                style={{
-                  margin: "0 0 6px",
-                  fontSize: "var(--text-xl)",
-                  fontWeight: 800,
-                  lineHeight: 1.2,
-                }}
-              >
-                Operação dedicada para cargas leves, médias e pesadas.
-              </h2>
-              <p style={{ margin: 0, fontSize: "var(--text-xs)", opacity: 0.92 }}>
-                {SITE_CONFIG.streetAddress} · {SITE_CONFIG.neighborhood} ·{" "}
-                {SITE_CONFIG.city}/{SITE_CONFIG.state}
-              </p>
-            </div>
-          </div>
-        </section>
+        <HomeHero
+          photo={heroFleet}
+          quote={<GuidedQuoteForm defaultService="transporte-de-cargas" />}
+        />
 
         {/* Parte 4 · Serviços SEO */}
         <section id="servicos" className="s1-section">
