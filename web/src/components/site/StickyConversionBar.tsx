@@ -67,16 +67,16 @@ export function StickyConversionBar() {
         }}
         aria-label="Ações rápidas de contato"
       >
-        <a href={tel} style={{ ...btn, background: "#fff", color: "#06264d" }}
+        <a href={tel} style={{ ...btn, background: "var(--abba-on-dark)", color: "var(--abba-navy)" }}
           onClick={() => trackEvent("call_click", { source_page: pathname, channel: "sticky_bar" })}>
           Ligar agora
         </a>
         <a href={`https://wa.me/${wa}?text=${waText}`} target="_blank" rel="noopener noreferrer"
-          style={{ ...btn, background: "#25d366", color: "#06264d" }}
+          style={{ ...btn, background: "var(--abba-whatsapp)", color: "var(--abba-navy)" }}
           onClick={() => trackEvent("whatsapp_click", { source_page: pathname, channel: "sticky_bar" })}>
           WhatsApp
         </a>
-        <Link href={hasQuoteForm ? "#cotacao" : "/#cotacao"} style={{ ...btn, background: "#ffd400", color: "#06264d" }}>
+        <Link href={hasQuoteForm ? "#cotacao" : "/#cotacao"} style={{ ...btn, background: "var(--abba-yellow)", color: "var(--abba-navy)" }}>
           Cotação
         </Link>
       </div>

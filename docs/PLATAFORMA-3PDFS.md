@@ -93,3 +93,20 @@ Pré-condições antes de qualquer código de RAG:
 
 Estado atual: **não implementado de propósito** até fontes/donos/vigência
 serem aprovados pela operação.
+
+## Fechamento B4–B12 (auditoria ECC)
+- Django Admin somente leitura e mascarado (Lead/AuditLog/Employee/Trip/GPS/
+  foto/alerta): sem telefone, nome completo de cliente, gclid, hash, PIN ou
+  coordenada crua; reveal auditado continua o único caminho do telefone.
+- Redação central `redact_pii`: telefone, e-mail, CPF, CNPJ, gclid rotulado
+  e nome conhecido em lista/texto livre/auditoria; nome = primeiro + inicial,
+  gclid truncado na tela (completo só na exportação offline Ads do Gestor).
+- Frescor = idade do dado mais recente (`latest_data_at` + `age_seconds`)
+  em KPI, custos e BI de rota; período inválido normaliza para mês e a
+  linhagem declara despesas all-time e que TripEvent não entra nos agregados.
+- BI de rota visível no Gestor (totais, categoria, cidade, caminhão, série)
+  com linhagem; exports CSV/XLSX carregam fonte/linhagem/gerado/dado recente.
+- Erro ≠ vazio ≠ loading: KPI sem dado mostra “—”/“…”, nunca zero falso.
+- Abas do Gestor com ARIA completo (tab/tabpanel, setas/Home/End, roving).
+- Tokens fonte única: sem hex solto em telas/CSS (teste anti-hex novo),
+  um único amarelo, cores on-dark e de gradiente tokenizadas.

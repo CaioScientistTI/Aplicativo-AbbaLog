@@ -13,7 +13,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from core.models import Lead, Trip
-from core.services.privacy import sanitize_spreadsheet_row
+from core.services.privacy import mask_person_name, redact_pii, sanitize_spreadsheet_row
 
 
 def build_offline_conversion_payload(lead: Lead) -> dict:
@@ -85,13 +85,13 @@ def generate_cost_report_csv(trips: Iterable[Trip]) -> str:
                 t.role_snapshot,
                 t.vehicle.plate if t.vehicle else "-",
                 axles_display,
-                t.customer_name or "-",
-                t.destination_label or "-",
+                mask_person_name(t.customer_name) if t.customer_name else "-",
+                redact_pii(t.destination_label, None, t.customer_name or None) or "-",
                 region_display,
                 f"{t.gps_distance_km:.2f}",
                 f"{t.distance_km:.2f}",
                 t.distance_source,
-                t.distance_adjustment_reason or "-",
+                redact_pii(t.distance_adjustment_reason, None, t.customer_name or None) or "-",
                 f"{t.applied_cost_per_km:.2f}" if t.applied_cost_per_km is not None else "N/A",
                 f"{t.applied_region_factor:.3f}",
                 f"{t.calculated_cost:.2f}" if t.calculated_cost is not None else "N/A",
@@ -153,7 +153,7 @@ def generate_cost_report_pdf(trips: list[Trip]) -> bytes:
                 str(t.id),
                 t.employee.name[:18],
                 t.vehicle.plate if t.vehicle else "-",
-                f"{t.customer_name or '-'} / {t.destination_label or '-'}"[:28],
+                f"{mask_person_name(t.customer_name) if t.customer_name else '-'} / {redact_pii(t.destination_label, None, t.customer_name or None) or '-'}"[:28],
                 f"{t.distance_km:.2f}",
                 f"{t.applied_cost_per_km:.2f}" if t.applied_cost_per_km is not None else "-",
                 f"{t.applied_region_factor:.2f}",

@@ -16,6 +16,18 @@ from core.serializers import AlertSerializer, AuditLogSerializer, TripSerializer
 from core.services import generate_cost_report_csv, generate_cost_report_pdf, record_audit
 
 
+def _freshness(generated_at, latest_data_at):
+    """Frescor honesto: idade do dado mais recente, não só hora de gerar."""
+    age = None
+    if latest_data_at is not None:
+        age = max(0, int((generated_at - latest_data_at).total_seconds()))
+    return {
+        "generated_at": generated_at.isoformat(),
+        "latest_data_at": latest_data_at.isoformat() if latest_data_at else None,
+        "age_seconds": age,
+    }
+
+
 def _parse_pagination(request, default_limit: int = 100, max_limit: int = 200) -> tuple[int, int]:
     try:
         limit = max(1, min(max_limit, int(request.query_params.get("limit", default_limit))))
@@ -127,7 +139,10 @@ def reports_costs(request):
                     "destination": request.query_params.get("destination") or None,
                 },
                 "freshness": {
-                    "generated_at": timezone.now().isoformat(),
+                    **_freshness(
+                        timezone.now(),
+                        max([d for d in (bounds["last"], bounds["last_end"]) if d], default=None),
+                    ),
                     "latest_trip_started_at": bounds["last"].isoformat() if bounds["last"] else None,
                     "latest_trip_ended_at": bounds["last_end"].isoformat() if bounds["last_end"] else None,
                 },
@@ -145,6 +160,17 @@ def reports_costs(request):
 @permission_classes([IsGestor])
 def reports_kpis(request):
     """Totais reais do banco para os KPIs da Torre (não o tamanho da página)."""
+    latest_candidates = [
+        Lead.objects.aggregate(v=Max("created_at"))["v"],
+        Lead.objects.aggregate(v=Max("qualified_at"))["v"],
+        Lead.objects.aggregate(v=Max("updated_at"))["v"],
+        Trip.objects.aggregate(v=Max("started_at"))["v"],
+        Trip.objects.aggregate(v=Max("ended_at"))["v"],
+        Alert.objects.aggregate(v=Max("created_at"))["v"],
+        Alert.objects.aggregate(v=Max("acknowledged_at"))["v"],
+        Employee.objects.aggregate(v=Max("updated_at"))["v"],
+    ]
+    latest_data_at = max([d for d in latest_candidates if d], default=None)
     return Response(
         {
             "leads_total": Lead.objects.count(),
@@ -157,7 +183,7 @@ def reports_kpis(request):
             "data_lineage": {
                 "source": "contagens diretas no banco (Lead/Trip/Alert/Employee)",
                 "period": {"basis": "todos os registros", "from": None, "to": None},
-                "freshness": {"generated_at": timezone.now().isoformat()},
+                "freshness": _freshness(timezone.now(), latest_data_at),
                 "lineage": "lead → jornada/viagem → alerta/equipe → KPI Torre de Controle",
             },
         }

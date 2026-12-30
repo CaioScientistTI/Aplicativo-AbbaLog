@@ -82,7 +82,7 @@ export function SiteFooter() {
               <span>ABBA </span>
               <span style={{ color: "var(--abba-cyan-bright)" }}>log</span>
             </div>
-            <p style={{ margin: 0, color: "rgba(255,255,255,0.78)", lineHeight: 1.6 }}>
+            <p style={{ margin: 0, color: "var(--abba-on-dark-78)", lineHeight: 1.6 }}>
               {SITE_CONFIG.streetAddress} — {SITE_CONFIG.neighborhood},{" "}
               {SITE_CONFIG.city}/{SITE_CONFIG.state}.
             </p>
@@ -169,7 +169,7 @@ export function SiteFooter() {
               Escritório: {SITE_CONFIG.officePhone}
             </a>
 
-            <span style={{ color: "rgba(255,255,255,0.72)" }}>
+            <span style={{ color: "var(--abba-on-dark-72)" }}>
               {SITE_CONFIG.emails[0]}
             </span>
           </div>

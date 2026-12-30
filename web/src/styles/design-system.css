@@ -188,7 +188,7 @@
 .abba-badge--pending-dark {
   font-family: var(--font-mono);
   background-color: rgba(8, 119, 184, 0.22);
-  color: #d8efff;
+  color: var(--abba-info-soft);
   border: 1px dashed var(--abba-cyan-bright);
 }
 
@@ -227,7 +227,7 @@
 
 .abba-input--error {
   border-color: var(--abba-danger);
-  background-color: #fffafa;
+  background-color: var(--abba-warning-surface);
 }
 
 .abba-alert-error {
@@ -262,7 +262,7 @@
 
 .abba-state--warning {
   background-color: var(--abba-warning-bg);
-  border-color: #f2d49b;
+  border-color: var(--abba-warning-border);
 }
 
 .abba-state--dark {
@@ -299,7 +299,7 @@
 }
 
 .abba-state--dark.abba-state--error .abba-state__eyebrow {
-  color: #ffb3ab;
+  color: var(--abba-danger-on-dark);
 }
 
 .abba-state__title {
@@ -761,7 +761,7 @@
   margin: 0 auto;
   border-radius: 30px;
   background-color: var(--abba-navy);
-  border: 6px solid #1a3556;
+  border: 6px solid var(--abba-navy-spinner);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   display: flex;
@@ -1026,9 +1026,9 @@
 }
 
 /* ---------- App Modelo 1 · Rota Viva ---------- */
-.rota-shell{position:relative;isolation:isolate;background:radial-gradient(circle at 85% -10%,rgba(0,174,239,.34),transparent 34%),radial-gradient(circle at -15% 35%,rgba(255,212,0,.16),transparent 30%),linear-gradient(165deg,#04172e 0%,#06264d 52%,#031326 100%)!important}
+.rota-shell{position:relative;isolation:isolate;background:radial-gradient(circle at 85% -10%,rgba(0,174,239,.34),transparent 34%),radial-gradient(circle at -15% 35%,rgba(255,212,0,.16),transparent 30%),linear-gradient(165deg,var(--abba-navy-night) 0%,var(--abba-navy) 52%,var(--abba-navy-abyss) 100%)!important}
 .rota-shell::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.32;background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(to bottom,black,transparent 78%)}
-.rota-hero{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.18);border-radius:28px;min-height:190px;box-shadow:0 24px 60px rgba(0,0,0,.38);background:#06264d}
+.rota-hero{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.18);border-radius:28px;min-height:190px;box-shadow:0 24px 60px rgba(0,0,0,.38);background:var(--abba-navy)}
 .rota-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 58%;transform:scale(1.03)}
 .rota-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,19,38,.94) 0%,rgba(3,19,38,.72) 48%,rgba(3,19,38,.12) 100%),linear-gradient(to top,rgba(3,19,38,.82),transparent 58%)}
 .rota-hero__content{position:relative;z-index:2;padding:24px;max-width:78%;display:grid;gap:8px}
@@ -1037,26 +1037,26 @@
 .rota-lead{margin:0;color:rgba(255,255,255,.84);font-size:14px;line-height:1.5}
 .rota-route{position:absolute;z-index:2;left:18px;right:18px;bottom:14px;height:54px;overflow:visible}
 .rota-route path{fill:none;stroke:var(--abba-yellow);stroke-width:3;stroke-linecap:round;stroke-dasharray:7 9;animation:rota-dash 1.6s linear infinite;filter:drop-shadow(0 0 7px rgba(255,212,0,.65))}
-.rota-route circle{fill:#fff;stroke:var(--abba-yellow);stroke-width:3}
+.rota-route circle{fill:var(--abba-on-dark);stroke:var(--abba-yellow);stroke-width:3}
 @keyframes rota-dash{to{stroke-dashoffset:-32}}
 .rota-glass{background:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.055))!important;border:1px solid rgba(255,255,255,.17)!important;border-radius:24px!important;box-shadow:0 20px 48px rgba(0,0,0,.28);backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25)}
 .rota-card{transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
 
 .rota-progress{height:9px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
-.rota-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#00aeef,var(--abba-yellow));transition:width .6s ease}
+.rota-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--abba-cyan-glow),var(--abba-yellow));transition:width .6s ease}
 .rota-big{overflow-wrap:anywhere;font-size:clamp(30px,9vw,46px)!important;line-height:1;letter-spacing:-.04em}
-.rota-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;background:rgba(255,212,0,.14);border:1px solid rgba(255,212,0,.38);color:#ffe45c;font-size:12px;font-weight:800}
+.rota-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;background:rgba(255,212,0,.14);border:1px solid rgba(255,212,0,.38);color:var(--abba-yellow);font-size:12px;font-weight:800}
 .rota-tabbar{background:rgba(3,19,38,.88)!important;backdrop-filter:blur(18px);border-top:1px solid rgba(255,255,255,.14)!important}
 .rota-tabbar .a2-tab{border-radius:16px;margin:2px}
-.rota-tabbar .a2-tab--active{background:var(--abba-yellow);color:#06264d;box-shadow:0 8px 24px rgba(255,212,0,.24)}
+.rota-tabbar .a2-tab--active{background:var(--abba-yellow);color:var(--abba-navy);box-shadow:0 8px 24px rgba(255,212,0,.24)}
 @media (prefers-reduced-motion:reduce){.rota-route path{animation:none}.rota-card,.rota-progress span{transition:none}}
 
 /* Rota Viva Pro — identidade unificada */
 body{font-variant-numeric:tabular-nums}.a2-metric-value,.abba-badge,.abba-state__eyebrow{font-family:var(--font-body);letter-spacing:-.01em}
 .abba-input{min-height:48px;font-size:16px}.abba-btn,.state-pill{min-height:44px}
-.rota-pro-hero{display:grid;grid-template-columns:1.4fr .8fr;gap:20px;align-items:end;padding:26px;border-radius:28px;background:radial-gradient(circle at 90% 0,rgba(59,166,232,.38),transparent 36%),linear-gradient(135deg,#0b2d57,#04172e);border:1px solid rgba(255,255,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.32)}
+.rota-pro-hero{display:grid;grid-template-columns:1.4fr .8fr;gap:20px;align-items:end;padding:26px;border-radius:28px;background:radial-gradient(circle at 90% 0,rgba(59,166,232,.38),transparent 36%),linear-gradient(135deg,var(--abba-navy-hero),var(--abba-navy-night));border:1px solid rgba(255,255,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.32)}
 .rota-pro-hero h1{margin:6px 0;font-size:clamp(28px,5vw,46px);line-height:1;letter-spacing:-.04em}.rota-pro-hero p{margin:0;color:rgba(255,255,255,.78)}
-.rota-pro-actions,.rota-quick{display:grid;gap:10px}.rota-pro-actions button,.rota-quick button{font-size:15px;min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.09);color:#fff;font-weight:800;cursor:pointer;text-align:left;padding:0 16px}
+.rota-pro-actions,.rota-quick{display:grid;gap:10px}.rota-pro-actions button,.rota-quick button{font-size:15px;min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.09);color: var(--abba-on-dark);font-weight:800;cursor:pointer;text-align:left;padding:0 16px}
 .rota-pro-actions button:first-child,.rota-quick button:first-child{background:var(--abba-yellow);color:var(--abba-navy);border-color:var(--abba-yellow)}
 .rota-quick{grid-template-columns:1fr 1fr}.a2-card{border-radius:22px}.state-switch-bar{overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px}.state-pill{white-space:nowrap;border-radius:999px;padding:10px 14px}
 .s1-h1{letter-spacing:-.045em}.s1-service-card,.s1-quote-card{border-radius:24px;box-shadow:0 18px 44px rgba(6,38,77,.1)}
@@ -1067,5 +1067,5 @@ body{font-variant-numeric:tabular-nums}.a2-metric-value,.abba-badge,.abba-state_
 /* 3 PDFs — Cabine/Torre: alvo de toque, linhagem e movimento reduzido */
 .abba-btn,.state-pill,.a2-tab,.rota-pro-actions button,.rota-quick button{min-height:var(--touch-min)}
 .a2-tab{min-width:var(--touch-min)}
-.kpi-lineage{font-size:var(--lineage-size);color:rgba(255,255,255,.66);margin-top:4px;line-height:1.45}
+.kpi-lineage{font-size:var(--lineage-size);color:var(--abba-on-dark-66);margin-top:4px;line-height:1.45}
 @media (prefers-reduced-motion:reduce){.rota-hero img{transform:none}.abba-btn:hover:not(:disabled){transform:none}}

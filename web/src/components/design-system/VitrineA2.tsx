@@ -52,7 +52,7 @@ export function VitrineA2() {
                 backgroundColor: isRunning
                   ? "rgba(33, 134, 90, 0.25)"
                   : "rgba(255, 212, 0, 0.16)",
-                color: isRunning ? "#8ef0c0" : "var(--abba-yellow)",
+                color: isRunning ? "var(--abba-success-on-dark)" : "var(--abba-yellow)",
                 border: `1px solid ${isRunning ? "rgba(142,240,192,0.4)" : "rgba(255,212,0,0.4)"}`,
               }}
             >
@@ -243,7 +243,7 @@ export function VitrineA2() {
                     style={{
                       margin: 0,
                       fontSize: "var(--text-xs)",
-                      color: "rgba(255,255,255,0.74)",
+                      color: "var(--abba-on-dark-74)",
                     }}
                   >
                     Na Fase 5 exibirá início com selfie, ciência LGPD de GPS,
@@ -265,7 +265,7 @@ export function VitrineA2() {
                     style={{
                       margin: 0,
                       fontSize: "var(--text-xs)",
-                      color: "rgba(255,255,255,0.74)",
+                      color: "var(--abba-on-dark-74)",
                     }}
                   >
                     Distância × custo/km do eixo × fator da região (tarifas
@@ -325,7 +325,7 @@ export function VitrineA2() {
               style={{
                 margin: 0,
                 fontSize: "var(--text-sm)",
-                color: "rgba(255,255,255,0.78)",
+                color: "var(--abba-on-dark-78)",
                 lineHeight: 1.65,
                 maxWidth: "560px",
               }}

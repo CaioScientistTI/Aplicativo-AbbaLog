@@ -10,8 +10,11 @@ from .auth_security import (
     reset_attempts,
 )
 from .privacy import (
+    mask_click_id,
+    mask_person_name,
     mask_phone,
     redact_phone_numbers,
+    redact_pii,
     sanitize_audit_changes,
     sanitize_spreadsheet_cell,
     sanitize_spreadsheet_row,
@@ -45,8 +48,11 @@ __all__ = [
     "generate_cost_report_csv",
     "generate_cost_report_pdf",
     "haversine_km",
+    "mask_click_id",
+    "mask_person_name",
     "mask_phone",
     "redact_phone_numbers",
+    "redact_pii",
     "sanitize_audit_changes",
     "sanitize_spreadsheet_cell",
     "sanitize_spreadsheet_row",

@@ -20,7 +20,7 @@ from .models import (
     Vehicle,
 )
 
-from .services.privacy import mask_phone, redact_phone_numbers, sanitize_audit_changes
+from .services.privacy import mask_click_id, mask_person_name, mask_phone, redact_pii, sanitize_audit_changes
 
 PUBLIC_EMPLOYEE_ROLES = [
     (Employee.Role.MOTORISTA, Employee.Role.MOTORISTA.label),
@@ -169,6 +169,7 @@ class LeadGestorSerializer(serializers.ModelSerializer):
 
     whatsapp_masked = serializers.SerializerMethodField()
     whatsapp_revealed = serializers.SerializerMethodField()
+    has_gclid = serializers.SerializerMethodField()
 
     class Meta:
         model = Lead
@@ -176,7 +177,7 @@ class LeadGestorSerializer(serializers.ModelSerializer):
             "id", "service", "origin", "destination", "cargo_type", "weight",
             "volume", "desired_date", "urgency", "contact_name", "whatsapp",
             "whatsapp_masked", "whatsapp_revealed", "summary_text", "source_page",
-            "gclid", "utm_source", "utm_medium", "utm_campaign", "utm_term",
+            "gclid", "has_gclid", "utm_source", "utm_medium", "utm_campaign", "utm_term",
             "utm_content", "stage", "loss_reason", "notes", "qualified_at",
             "offline_conversion_payload", "created_at", "updated_at",
         ]
@@ -185,16 +186,23 @@ class LeadGestorSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id", "created_at", "updated_at", "qualified_at",
             "offline_conversion_payload", "whatsapp", "summary_text",
+            "contact_name", "gclid", "source_page",
+            "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
         ]
 
     def validate_notes(self, value: str) -> str:
-        # Nota livre não vira depósito de telefone: redige antes de salvar.
+        # Nota livre não vira depósito de PII: redige antes de salvar.
         known = self.instance.whatsapp if self.instance else None
-        return redact_phone_numbers(value, known)
+        name = self.instance.contact_name if self.instance else None
+        return redact_pii(value, known, name)
 
     def validate_loss_reason(self, value: str) -> str:
         known = self.instance.whatsapp if self.instance else None
-        return redact_phone_numbers(value, known)
+        name = self.instance.contact_name if self.instance else None
+        return redact_pii(value, known, name)
+
+    def get_has_gclid(self, obj) -> bool:
+        return bool(obj.gclid)
 
     def get_whatsapp_masked(self, obj) -> str:
         return mask_phone(obj.whatsapp)
@@ -205,14 +213,20 @@ class LeadGestorSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data["whatsapp"] = mask_phone(instance.whatsapp)
-        for field in ("summary_text", "notes", "contact_name", "origin", "destination", "cargo_type", "loss_reason", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"):
+        # Lista/detalhe: nome parcial e gclid truncado; completo só na
+        # exportação offline Ads (Gestor) e reveal auditado (telefone).
+        data["contact_name"] = mask_person_name(instance.contact_name)
+        data["gclid"] = mask_click_id(instance.gclid)
+        for field in ("service", "summary_text", "notes", "origin", "destination", "cargo_type", "weight", "volume", "urgency", "source_page", "loss_reason", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"):
             if isinstance(data.get(field), str):
-                data[field] = redact_phone_numbers(data[field], instance.whatsapp)
+                data[field] = redact_pii(data[field], instance.whatsapp, instance.contact_name)
         if data.get("offline_conversion_payload"):
-            # Hash do telefone é para importação Ads no servidor, não para a tela.
+            # Hash/gclid completos são para importação Ads, não para a tela.
             payload = dict(data["offline_conversion_payload"])
             payload.pop("hashed_phone_sha256", None)
-            data["offline_conversion_payload"] = payload
+            if payload.get("gclid"):
+                payload["gclid"] = mask_click_id(str(payload["gclid"]))
+            data["offline_conversion_payload"] = sanitize_audit_changes(payload)
         return data
 
 

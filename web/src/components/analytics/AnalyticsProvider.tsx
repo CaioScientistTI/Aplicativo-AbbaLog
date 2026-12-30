@@ -205,7 +205,7 @@ export function AnalyticsProvider() {
             <button
               type="button"
               onClick={() => setDebugOpen(false)}
-              style={{ background: "none", border: "none", color: "#fff", cursor: "pointer" }}
+              style={{ background: "none", border: "none", color: "var(--abba-on-dark)", cursor: "pointer" }}
             >
               ✕
             </button>
@@ -227,7 +227,7 @@ export function AnalyticsProvider() {
                     backgroundColor: "rgba(255,255,255,0.06)",
                   }}
                 >
-                  <div style={{ color: ev.sentToDataLayer ? "#8ef0c0" : "#ffd400", fontWeight: 700 }}>
+                  <div style={{ color: ev.sentToDataLayer ? "var(--abba-success-on-dark)" : "var(--abba-yellow)", fontWeight: 700 }}>
                     {ev.event} {ev.sentToDataLayer ? "✓ dataLayer" : "⊘ bloqueado LGPD"}
                   </div>
                   <div style={{ opacity: 0.8, wordBreak: "break-word" }}>

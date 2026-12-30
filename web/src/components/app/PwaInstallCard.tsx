@@ -86,7 +86,7 @@ export function PwaInstallCard() {
             backgroundColor: swReady
               ? "rgba(33,134,90,0.22)"
               : "rgba(255,255,255,0.1)",
-            color: swReady ? "#8ef0c0" : "#fff",
+            color: swReady ? "var(--abba-success-on-dark)" : "var(--abba-on-dark)",
           }}
         >
           {online ? (swReady ? "Online · offline pronto" : "Online") : "Offline · fila no aparelho"}
@@ -94,7 +94,7 @@ export function PwaInstallCard() {
       </div>
 
       {platform === "standalone" ? (
-        <p style={{ margin: 0, fontSize: "12px", color: "#8ef0c0", fontWeight: 700 }}>
+        <p style={{ margin: 0, fontSize: "12px", color: "var(--abba-success-on-dark)", fontWeight: 700 }}>
           ✓ App Abba Log rodando instalado na tela inicial.
         </p>
       ) : deferredPrompt ? (
@@ -128,7 +128,7 @@ export function PwaInstallCard() {
           </span>
         </div>
       ) : (
-        <div style={{ display: "grid", gap: "6px", fontSize: "12px", color: "rgba(255,255,255,0.78)", lineHeight: 1.5 }}>
+        <div style={{ display: "grid", gap: "6px", fontSize: "12px", color: "var(--abba-on-dark-78)", lineHeight: 1.5 }}>
           <span>
             <strong>Android (Chrome):</strong> toque no menu do navegador{" "}
             → <strong>Instalar aplicativo</strong> (ou{" "}
@@ -139,7 +139,7 @@ export function PwaInstallCard() {
       )}
 
       {installFeedback ? (
-        <div style={{ fontSize: "12px", color: "#8ef0c0", fontWeight: 700 }}>
+        <div style={{ fontSize: "12px", color: "var(--abba-success-on-dark)", fontWeight: 700 }}>
           {installFeedback}
         </div>
       ) : null}

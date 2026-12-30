@@ -16,6 +16,30 @@
   --abba-cyan-bright: #3ba6e8;
   --abba-cyan-soft: #eaf3ff;
   --abba-black: #0b131e;
+  /* Sobre fundo escuro (Gestor/app): fonte única, sem hex solto nas telas */
+  --abba-on-dark: #ffffff;
+  --abba-on-dark-88: rgba(255, 255, 255, 0.88);
+  --abba-on-dark-78: rgba(255, 255, 255, 0.78);
+  --abba-on-dark-75: rgba(255, 255, 255, 0.75);
+  --abba-on-dark-74: rgba(255, 255, 255, 0.74);
+  --abba-on-dark-72: rgba(255, 255, 255, 0.72);
+  --abba-on-dark-68: rgba(255, 255, 255, 0.68);
+  --abba-on-dark-66: rgba(255, 255, 255, 0.66);
+  --abba-on-dark-58: rgba(255, 255, 255, 0.58);
+  --abba-on-dark-surface: rgba(255, 255, 255, 0.04);
+  --abba-success-on-dark: #8ef0c0;
+  --abba-danger-on-dark: #ffb3ab;
+  --abba-map-label: #dcebff;
+  --abba-whatsapp: #25d366;
+  --abba-success-border: #b8e2c8;
+  --abba-navy-abyss: #031326;
+  --abba-navy-night: #04172e;
+  --abba-navy-hero: #0b2d57;
+  --abba-navy-spinner: #1a3556;
+  --abba-cyan-glow: #00aeef;
+  --abba-info-soft: #d8efff;
+  --abba-warning-surface: #fffafa;
+  --abba-warning-border: #f2d49b;
 
   /* Neutros claros (Site S1) */
   --abba-white: #ffffff;

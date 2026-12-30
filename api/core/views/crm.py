@@ -21,6 +21,7 @@ from core.services import (
     consume_public_lead_rate_limit,
     mask_phone,
     record_audit,
+    redact_pii,
     sanitize_spreadsheet_row,
 )
 
@@ -88,9 +89,9 @@ def leads_collection(request):
                 "Lead",
                 lead.id,
                 {
-                    "service": lead.service,
-                    "source_page": lead.source_page,
-                    "utm_source": lead.utm_source,
+                    "service": redact_pii(lead.service, lead.whatsapp, lead.contact_name),
+                    "source_page": redact_pii(lead.source_page, lead.whatsapp, lead.contact_name),
+                    "utm_source": redact_pii(lead.utm_source, lead.whatsapp, lead.contact_name),
                     "has_gclid": bool(lead.gclid),
                 },
             )
