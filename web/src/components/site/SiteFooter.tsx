@@ -100,6 +100,10 @@ export function SiteFooter() {
             <Link href="/servicos/armazenagem">Armazenagem e Crossdocking</Link>
             <Link href="/servicos/mudancas">Mudanças Residenciais e Comerciais</Link>
             <Link href="/areas/campinas">Transportadora em Campinas</Link>
+            <Link href="/frete-campinas">Frete em Campinas</Link>
+            <Link href="/transporte-de-cargas-campinas">Transporte de Cargas Campinas</Link>
+            <Link href="/rotas/campinas-sao-paulo">Frete Campinas → São Paulo</Link>
+            <Link href="/guias/quanto-custa-frete-campinas-sao-paulo">Quanto custa o frete?</Link>
           </div>
 
           <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>

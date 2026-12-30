@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { AnalyticsProvider } from "@/components/analytics/AnalyticsProvider";
+import { StickyConversionBar } from "@/components/site/StickyConversionBar";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -52,6 +53,7 @@ export default function RootLayout({
       <body>
         <AnalyticsProvider />
         {children}
+        <StickyConversionBar />
       </body>
     </html>
   );

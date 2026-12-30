@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { ALL_SEO_PAGES } from "@/lib/seo-pages";
 import { CITY_AREAS, SERVICE_LIST, SITE_CONFIG } from "@/lib/site-data";
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -28,5 +29,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.8,
   }));
 
-  return [...staticRoutes, ...serviceRoutes, ...cityRoutes];
+  const seoRoutes = ALL_SEO_PAGES.map((page) => ({
+    url: `${baseUrl}${page.path}`,
+    changeFrequency: "weekly" as const,
+    priority: page.path.startsWith("/guias/") ? 0.7 : 0.9,
+  }));
+
+  return [...staticRoutes, ...serviceRoutes, ...seoRoutes, ...cityRoutes];
 }
