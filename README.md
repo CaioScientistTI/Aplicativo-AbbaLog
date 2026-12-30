@@ -13,10 +13,11 @@ Sistema full-stack em produção desenvolvido para a **Abba Log Transportes** (T
 
 | Módulo | URL | Descrição |
 | --- | --- | --- |
-| **Site Institucional (S1)** | https://aplicativo-abbalog.vercel.app | Landing page SEO, páginas de serviços, corredores nacionais, frota real e cotação guiada em 5 etapas |
-| **App Operacional PWA (A2)** | https://aplicativo-abbalog.vercel.app/app | App instalável no Android (Chrome) e Apple iPhone (Safari) com login por PIN, START/STOP, selfie e GPS na jornada |
-| **Painel do Gestor** | https://aplicativo-abbalog.vercel.app/app/gestor | CRM de leads, aprovação de equipe, mapa de trilha GPS, alertas operacionais, cadastros, auditoria e relatórios CSV/PDF |
-| **API REST (`/api/v1`)** | https://aplicativo-abbalog.vercel.app/api/v1/health/ | Backend Django 5 + DRF sob o mesmo domínio HTTPS ([contrato completo da API](api/API_CONTRACT.md)) |
+| **Site Institucional (S1)** | https://aplicativo-abbalog.vercel.app | Landing page SEO, páginas de serviços, corredores nacionais, frota real e **cotação guiada em 3 etapas** |
+| **App Operacional PWA (A2)** | https://aplicativo-abbalog.vercel.app/app | App instalável no Android (Chrome) e Apple iPhone (Safari) com login por matrícula curta ou nome + PIN, START/STOP, despesa em 3 toques, canhoto digital e fila offline IndexedDB |
+| **Painel do Gestor** | https://aplicativo-abbalog.vercel.app/app/gestor | CRM de leads com margem operacional, aprovação de equipe, mapa OSM/Leaflet de trilha GPS, alertas, carregamento sob demanda (13 → 4 requests na abertura), auditoria e BI/exportação Power BI/CSV/PDF |
+| **Portal do Cliente** | https://aplicativo-abbalog.vercel.app/rastreio/abbalog | Consulta por código de acompanhamento com linha do tempo humanizada em 4 etapas, link compartilhável e zero exposição de PII |
+| **API REST (`/api/v1`)** | https://aplicativo-abbalog.vercel.app/api/v1/health/ | Backend Django 5 + DRF sob o mesmo domínio HTTPS com Neon Postgres persistente ([contrato completo da API](api/API_CONTRACT.md)) |
 
 ---
 
@@ -30,9 +31,9 @@ Sistema full-stack em produção desenvolvido para a **Abba Log Transportes** (T
 
 ## Problema resolvido
 
-1. **Aquisição desestruturada:** orçamentos chegavam sem origem, destino, tipo de carga ou data. A **cotação guiada em 5 etapas** qualifica o pedido antes do WhatsApp, registra o lead no CRM com `UTM`/`gclid` e gera payload de conversão offline (`lead_qualified`).
-2. **Controle operacional e segurança em campo:** substitui apontamentos manuais por **START/STOP com selfie**, seleção de veículo por placa, ciência LGPD explícita para GPS apenas durante a jornada e **fila offline idempotente** para trechos sem sinal.
-3. **Auditoria de custo por viagem:** calcula distância via Haversine e custo operacional com fórmula transparente (`km × tarifa R$/km × fator regional`), dispara alertas de anomalia sem bloquear o motorista e exporta relatórios em **CSV e PDF**.
+1. **Aquisição sem atrito:** orçamentos chegavam sem origem, destino, tipo de carga ou data. A **cotação guiada em 3 etapas** (`1. Rota` → `2. Carga e data` → `3. Seu contato`) qualifica o pedido antes do WhatsApp, registra o lead no CRM com `UTM`/`gclid` (`Cache-Control: no-store`) e gera payload de conversão offline (`lead_qualified`).
+2. **Controle operacional offline-first em campo:** substitui apontamentos manuais por **START/STOP com selfie**, lançamento de **despesas/pedágio em 3 toques**, **canhoto digital com assinatura**, ciência LGPD explícita para GPS apenas durante a jornada e **fila offline idempotente em IndexedDB** (viagem, GPS, foto, despesa e canhoto).
+3. **Auditoria de margem e visibilidade ao cliente:** calcula distância via Haversine e custo operacional com fórmula transparente (`km × tarifa R$/km × fator regional`), mantém margem/receita restritas ao Gestor, oferece **Portal do Cliente** sem PII e exporta BI para **Power BI, CSV e PDF**.
 
 ---
 
@@ -43,13 +44,13 @@ flowchart LR
     Client["Navegador / Celular (Android & iOS PWA)"] --> Ingress["Vercel Services (HTTPS mesmo domínio)"]
     Ingress -->|"/(.*)"| Web["web/ · Next.js 16 (App Router + TypeScript)"]
     Ingress -->|"/api/(.*)"| Api["api/ · Django 5.2 + DRF (/api/v1)"]
-    Web <-->|"Service Worker + Fila Offline Idempotente"| Client
+    Web <-->|"Service Worker + Fila Offline Idempotente (IndexedDB)"| Client
     Web -->|"fetch same-origin /api/v1"| Ingress
     Api --> DB["PostgreSQL (Neon / DATABASE_URL)"]
 ```
 
-- **Monorepo unificado (`vercel.json`):** `web/` (Next.js 16 + TypeScript) e `api/` (Django 5.2 + DRF + ReportLab) publicam juntos em uma única implantação atômica na Vercel, eliminando problemas de CORS e desalinhamento de versão.
-- **Design System único:** tokens semânticos de cor (`#FFD400`, `#06264D`, `#0B1F38`, `#0877B8`, `#0B131E`), tipografia, espaçamento e raio centralizados em [`web/src/styles/tokens.css`](web/src/styles/tokens.css) e compartilhados entre o Site (**S1**) e o App (**A2**).
+- **Monorepo unificado (`vercel.json`):** `web/` (Next.js 16 + TypeScript) e `api/` (Django 5.2 + DRF + ReportLab + OpenPyXL) publicam juntos em uma única implantação atômica na Vercel, eliminando problemas de CORS e desalinhamento de versão.
+- **Design System único:** tokens semânticos de cor (`#FFD400`, `#06264D`, `#0B1F38`, `#0877B8`, `#0B131E`), tipografia, espaçamento e raio centralizados em [`web/src/styles/tokens.css`](web/src/styles/tokens.css) — validados em teste automatizado contra hex solto ou amarelo duplicado.
 
 ---
 
@@ -57,13 +58,13 @@ flowchart LR
 
 | Pilar | Implementação verificável |
 | --- | --- |
-| **Autenticação, Provisionamento & RBAC** | PIN armazenado com hash PBKDF2 (`make_password`), sessões Bearer com hash SHA-256, TTL e `401 WWW-Authenticate: Bearer`, rate limiting persistente por conta + origem (IP+UA) com bloqueio progressivo (`429 Retry-After`) e revogação global de sessões. Cadastro público **nunca** permite perfil `GESTOR`; primeiro gestor é provisionado por código secreto de uso único (`GESTOR_BOOTSTRAP_CODE`) ou CLI `manage.py bootstrap_gestor` com lock atômico (`GestorBootstrapRecord`). |
-| **Privacidade & LGPD** | Google Consent Mode v2 (Basic) com todos os 4 sinais em `denied` por padrão, banner de consentimento e gerenciamento em `/cookies`. GPS no aplicativo só inicia mediante aceite explícito na jornada ativa e exibe disponibilidade, precisão e horário da última captura. |
-| **Integridade Transacional & Histórico** | Início, GPS, fotos, encerramento e ajuste de distância executam sob `transaction.atomic()` + `select_for_update()`. Encerramento é idempotente por `stop_sync_id` (`200` no reenvio idêntico, `409` em encerramento duplicado). Tarifa/km e fator regional são congelados no início da viagem (`rates_locked_at`), preservando o cálculo histórico mesmo após alterações futuras de tabela. |
-| **Distância GPS Filtrada & Ajuste Auditado** | Cálculo Haversine filtra pontos `mock`, precisão ruim (`> 150m` ou `<= 0`), micro-jitter (`< 20m`) e saltos impossíveis, sem bloquear o motorista. Aceita correção manual de hodômetro para cima ou para baixo e oferece ajuste explícito pelo Gestor com justificativa obrigatória em `AuditLog`. |
-| **Fotografias Privadas & Validadas** | Validação estrita de MIME, tamanho máximo e **magic bytes** (JPEG/PNG/WebP), gravação em storage privado fora do banco (PostgreSQL guarda chave, tamanho e hash SHA-256) e entrega autenticada com isolamento por dono/gestor (`/photos/<id>/content/`). |
-| **Resiliência Offline (PWA + IndexedDB)** | Fila persistente em **IndexedDB** (`abbalog_offline_db_v2`) com vínculo durável `localTripRef → serverTripId` salvo após cada etapa parcial, mutex contra flushes simultâneos, recuperação após fechar/reabrir o PWA e estados distintos na interface (`Salvo localmente`, `Aguardando envio`, `Sincronizando`, `Sincronizado no servidor`, `Falhou`). |
-| **SEO Técnico & CRM Anti-Spam** | Páginas estáticas e dinâmicas (`/`, `/servicos/*`, `/areas/[cidade]`, `/frota`, `/sobre`, `/contato`), `sitemap.xml`, `robots.txt`, JSON-LD, anti-spam + deduplicação de leads em janela de 2 min e exportação `lead_qualified` com telefone SHA-256. |
+| **Autenticação, Provisionamento & RBAC** | Matrícula curta ou nome + PIN com hash PBKDF2 (`make_password`), sessões Bearer SHA-256 com TTL (`401 WWW-Authenticate`), rate limiting persistente por conta + origem (IP+UA) com `429 Retry-After`, modal seguro para reset de PIN, logout revogando token no servidor e anonimização de ex-colaborador com segredo aleatório (`secrets.token_hex`). Cadastro público **nunca** cria `GESTOR` (`403`). |
+| **Privacidade & LGPD** | Google Consent Mode v2 Basic (`denied` por padrão), `Cache-Control: no-store` no envio público de leads, telefone de lead mascarado no servidor com revelação auditada em `AuditLog`, motorista sem acesso a receita/margem e GPS ativo apenas mediante aceite explícito na jornada. |
+| **Integridade Transacional & Histórico** | Início, GPS, fotos, despesas, canhoto, encerramento e ajuste de distância executam sob `transaction.atomic()` + `select_for_update()`. Encerramento é idempotente por `stop_sync_id` (`200` no reenvio idêntico, `409` em encerramento duplicado). Tarifa/km e fator regional congelam no início da viagem (`rates_locked_at`). |
+| **Distância GPS Filtrada & BI** | Cálculo Haversine filtra pontos `mock`, precisão ruim (`> 150m` ou `<= 0`), micro-jitter (`< 20m`) e saltos impossíveis, sem bloquear o motorista. Relatórios de custo, rota e despesas exportam em **CSV, XLSX (Power BI) e PDF** com sanitização contra formula injection (`=+-@`) e linhagem de dados. |
+| **Fotografias Privadas & Validadas** | Validação estrita de MIME, tamanho máximo e **magic bytes** (JPEG/PNG/WebP), gravação em storage privado fora do banco (PostgreSQL guarda chave, tamanho e SHA-256) e entrega autenticada isolada por dono/gestor (`/photos/<id>/content/`). |
+| **Resiliência Offline (PWA + IndexedDB)** | Fila persistente em **IndexedDB** (`abbalog_offline_db_v2`) para `START_TRIP`, `GPS_POINT`, `PHOTO`, `EXPENSE`, `DELIVERY_PROOF` e `STOP_TRIP`, com vínculo durável `localTripRef → serverTripId`, mutex contra flushes concorrentes e recuperação após reabrir o PWA. |
+| **Performance em Aparelhos de Entrada** | Carregamento sob demanda no Painel do Gestor (**13 → 4 requisições iniciais**, demais abas carregadas no clique com guarda de concorrência), remoção de `backdrop-filter`/overlays pesados e barra fixa comercial inteligente com `IntersectionObserver`. |
 
 ---
 
@@ -71,20 +72,20 @@ flowchart LR
 
 | Dimensão | Evolução implementada e coberta por testes |
 | --- | --- |
-| **Provisionamento privilegiado** | Removida escolha pública de `GESTOR`; criado `/auth/bootstrap-gestor/` de uso único com segredo em variável de ambiente, lock transacional e auditoria. |
-| **Sincronização offline** | Migração de mapa temporário em memória para **IndexedDB** com persistência incremental do vínculo local→servidor, mutex de concorrência e idempotência no `STOP_TRIP`. |
-| **Segurança de autenticação** | Rate limiting por conta + origem (IP+UA), bloqueio temporário progressivo (`429`), auditoria de tentativas suspeitas e revogação de sessões por usuário ou gestor. |
-| **Integridade financeira e GPS** | Congelamento dos parâmetros históricos na viagem, filtro de ruído/saltos no cálculo Haversine e ajuste manual auditado para cima ou para baixo. |
-| **Modularização & CI/CD** | Backend dividido por domínio (`views/` e `services/`), 15 testes críticos de segurança/concorrência/integridade no Django, 3 testes de recuperação offline no frontend e pipeline GitHub Actions (`.github/workflows/ci.yml`). |
+| **Provisionamento privilegiado & PIN** | Bloqueio `403` de `GESTOR` no cadastro público, bootstrap único por `GESTOR_BOOTSTRAP_CODE`, modal mascarado de reset de PIN e anonimização com segredo criptográfico aleatório. |
+| **Sincronização offline completa** | Fila persistente em **IndexedDB** cobrindo viagem, GPS, foto, **despesa/pedágio** e **canhoto digital** com `client_sync_id`, mutex de concorrência e recuperação pós-crash. |
+| **UX operacional & conversão** | Cotação guiada reduzida de 5 para **3 passos**, despesa em **3 toques** no app, contraste corrigido no `Ver PIN`, Portal do Cliente `/rastreio/[codigo]` humanizado e carregamento sob demanda no Gestor (13 → 4 requests). |
+| **Integridade financeira, LGPD & BI** | Congelamento de tarifas, filtro Haversine de ruído GPS, mascaramento de PII com auditoria, `Cache-Control: no-store` em leads, sanitização contra formula injection em CSV/XLSX e exportação PDF/Power BI. |
+| **Qualidade & CI/CD** | Backend modular (`views/` + `services/`), **48 testes automatizados Django**, **20 testes TypeScript/Node** (fila offline, tokens de marca, SEO, mapa e LGPD), ESLint (0 avisos), `tsc --noEmit` e pipeline GitHub Actions (`.github/workflows/ci.yml`). |
 
 ---
 
 ## Stack técnica
 
-- **Frontend & PWA:** Next.js 16 (App Router, Turbopack), React 19, TypeScript, CSS Design Tokens, IndexedDB, Service Worker, Web App Manifest
-- **Backend & Relatórios:** Python 3.12, Django 5.2, Django REST Framework, `dj-database-url`, `psycopg2`, ReportLab (geração de PDF)
+- **Frontend & PWA:** Next.js 16 (App Router, Turbopack), React 19, TypeScript, CSS Design Tokens, Leaflet/OSM, IndexedDB, Service Worker, Web App Manifest
+- **Backend & Relatórios:** Python 3.12, Django 5.2, Django REST Framework, `dj-database-url`, `psycopg2`, ReportLab (PDF), OpenPyXL (Power BI / XLSX)
 - **Banco & Deploy:** PostgreSQL (Neon), Vercel Services (Next.js + Python WSGI sob mesmo domínio HTTPS)
-- **Qualidade & CI/CD:** GitHub Actions (`.github/workflows/ci.yml`), 15 testes automatizados Django (`api/core/tests/`), testes unitários da fila offline (`web/tests/offline-queue.test.ts`), ESLint, `tsc --noEmit` e `next build`
+- **Qualidade & CI/CD:** GitHub Actions (`.github/workflows/ci.yml`), **48 testes automatizados Django** (`api/core/tests/`), **20 testes frontend** (`web/tests/`), ESLint, `tsc --noEmit` e `next build` (43 rotas)
 
 ---
 
@@ -92,26 +93,26 @@ flowchart LR
 
 ```text
 Aplicativo-AbbaLog/
-├── .github/workflows/ci.yml # Pipeline CI: testes Django, migrações, ESLint, TypeScript, fila offline e build
+├── .github/workflows/ci.yml # Pipeline CI: 48 testes Django, migrações, ESLint, TypeScript, 20 testes frontend e build
 ├── vercel.json              # Orquestração Vercel Services (web/ + api/)
 ├── DEPLOY_CHECKLIST.md      # Roteiro de publicação, Neon Postgres, bootstrap seguro e instalação Android/iOS
-├── web/                     # Next.js 16 + TypeScript (Site S1, PWA /app e Painel /app/gestor)
+├── web/                     # Next.js 16 + TypeScript (Site S1, PWA /app, Gestor /app/gestor e /rastreio/[codigo])
 │   ├── public/              # Logo oficial, ícones PWA/Apple, fotos reais em WebP e sw.js
-│   ├── tests/               # Testes automatizados de recuperação offline e mutex (node:test)
+│   ├── tests/               # 20 testes automatizados: fila offline, tokens da marca, SEO, mapa e LGPD (node:test)
 │   └── src/
-│       ├── app/             # Rotas App Router, sitemap.ts, robots.ts e manifest.ts
-│       ├── components/      # Site, Analytics/Consent Mode v2, PWA e Painel do Gestor
+│       ├── app/             # Rotas App Router, /rastreio/[codigo], rotas/guias SEO, sitemap.ts e manifest.ts
+│       ├── components/      # Site (cotação 3 passos), Analytics/Consent Mode v2, PWA (despesa/canhoto) e Gestor
 │       ├── lib/             # API client (timeout/sessão), fila IndexedDB, atribuição UTM/gclid e SEO JSON-LD
 │       └── styles/          # tokens.css (fonte única) e design-system.css
 └── api/                     # Django 5.2 + DRF (/api/v1)
     ├── API_CONTRACT.md      # Documentação completa de endpoints, códigos HTTP e payloads
     ├── config/              # settings.py, urls.py, wsgi.py (migração idempotente no boot)
     └── core/
-        ├── models.py        # Entidades, trackers de rate limit, singleton bootstrap e snapshots históricos
-        ├── serializers.py   # Validações centralizadas de coordenadas, datas, fotos, papéis e distâncias
-        ├── services/        # Módulos por domínio: auth_security, trips, photos, reports, audit
-        ├── views/           # Endpoints modulares: health, accounts, crm, fleet, trips, reports
-        └── tests/           # Suítes: test_security_and_auth, test_trips_integrity, test_crm_and_reports
+        ├── models.py        # Entidades, rate limit, bootstrap singleton, canhoto, despesas, notificações e snapshots
+        ├── serializers.py   # Validações centralizadas de coordenadas, datas, fotos, papéis e mascaramento PII
+        ├── services/        # Módulos por domínio: auth_security, trips, photos, reports, audit, pii
+        ├── views/           # Endpoints modulares: health, accounts, crm, fleet, trips, portal, reports
+        └── tests/           # 48 testes: segurança/auth, integridade de viagens, PII/LGPD, portal/canhoto e BI
 ```
 
 ---
